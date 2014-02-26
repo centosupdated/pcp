@@ -1,0 +1,269 @@
+commit 9b6d8dc797da00721509ed4036f864a957fff1d5
+Author: Nathan Scott <nathans@redhat.com>
+Date:   Tue Feb 4 10:41:40 2014 +1100
+
+    Update MMV test to work after new install with no MMV tmpdir state
+
+diff --git a/qa/646 b/qa/646
+index 2e9cc91..cc5cfe0 100755
+--- a/qa/646
++++ b/qa/646
+@@ -16,8 +16,27 @@ echo "QA output created by $seq"
+ 
+ status=0	# success is the default!
+ files="$PCP_TMP_DIR/mmv/test$$ $PCP_TMP_DIR/mmv/notest$$"
++culldir=false
++
++_cleanup()
++{
++    rm -f $tmp.*
++    $sudo rm -f $files
++    $culldir && $sudo rm -fr "$PCP_TMP_DIR/mmv"
++}
++
+ $sudo rm -rf $tmp.* $files
+-trap "rm -f $tmp.*; $sudo rm -f $files; exit \$status" 0 1 2 3 15
++trap "_cleanup; exit \$status" 0 1 2 3 15
++
++# is a pre-existing mmv directory in place?  if so, write access needed
++if [ -d "$PCP_TMP_DIR/mmv" ]
++then
++    [ -w "$PCP_TMP_DIR/mmv" ] || _notrun "Cannot write to $PCP_TMP_DIR/mmv"
++else
++    culldir=true
++    mkdir -p "$PCP_TMP_DIR/mmv"			# owned by self - for writing
++    $sudo chgrp $PCP_GROUP "$PCP_TMP_DIR/mmv"	# group pcp - pmdammv reading
++fi
+ 
+ _filter_mmvdump()
+ {
+
+commit 7f7a5ccc11231c4349026b295e321e5d9ad01095
+Author: Nathan Scott <nathans@redhat.com>
+Date:   Wed Feb 5 14:05:26 2014 +1100
+
+    Resolve pmdammv sigsegv when no MMV tempdir present
+    
+    There were situations where we could call into the PMDA
+    tree code (dynamic namespaces) with a NULL pmns pointer,
+    which it would dereference.  Add checks to that code (as
+    other tree API calls have already) and ensure pmdammv no
+    longer calls it in this anti-social way.
+    
+    QA tests 213 and 646 updated to function with a missing
+    MMV temporary directory as well.
+
+diff --git a/qa/213 b/qa/213
+index d0a119d..f5ad597 100755
+--- a/qa/213
++++ b/qa/213
+@@ -25,7 +25,27 @@ fi
+ status=0	# success is the default!
+ username=`id -u -n`
+ $sudo rm -rf $tmp.* $seq.full
+-trap "rm -f $tmp.*; exit \$status" 0 1 2 3 15
++trap "_cleanup; exit \$status" 0 1 2 3 15
++culldir=false
++
++_cleanup()
++{
++    rm -f $tmp.*
++    $sudo rm -f $files
++    $culldir && $sudo rm -fr "$PCP_TMP_DIR/mmv"
++}
++
++# is a pre-existing mmv directory in place?  if so, write access needed
++if [ -d "$PCP_TMP_DIR/mmv" ]
++then
++    [ -w "$PCP_TMP_DIR/mmv" ] || _notrun "Cannot write to $PCP_TMP_DIR/mmv"
++    $sudo rm -rf $PCP_TMP_DIR/mmv/*
++else
++    culldir=true
++    $sudo mkdir -p "$PCP_TMP_DIR/mmv"
++    $sudo chown `whoami` "$PCP_TMP_DIR/mmv"    # local user - tmpdir writing
++    $sudo chgrp $PCP_GROUP "$PCP_TMP_DIR/mmv"  # group pcp - pmdammv reading
++fi
+ 
+ _filter()
+ {
+@@ -77,7 +97,6 @@ End-of-File
+ 
+ echo
+ echo "=== MMV PMDA test ==="
+-$sudo rm -rf $PCP_TMP_DIR/mmv/*
+ src/mmv_genstats
+ echo "installed mmv files ..."
+ find $PCP_TMP_DIR/mmv -type f | sed -e "s;$PCP_TMP_DIR;PCP_TMP_DIR;"
+diff --git a/qa/646 b/qa/646
+index cc5cfe0..51805c6 100755
+--- a/qa/646
++++ b/qa/646
+@@ -34,8 +34,9 @@ then
+     [ -w "$PCP_TMP_DIR/mmv" ] || _notrun "Cannot write to $PCP_TMP_DIR/mmv"
+ else
+     culldir=true
+-    mkdir -p "$PCP_TMP_DIR/mmv"			# owned by self - for writing
+-    $sudo chgrp $PCP_GROUP "$PCP_TMP_DIR/mmv"	# group pcp - pmdammv reading
++    $sudo mkdir -p "$PCP_TMP_DIR/mmv"
++    $sudo chown `whoami` "$PCP_TMP_DIR/mmv"    # local user - tmpdir writing
++    $sudo chgrp $PCP_GROUP "$PCP_TMP_DIR/mmv"  # group pcp - pmdammv reading
+ fi
+ 
+ _filter_mmvdump()
+diff --git a/src/libpcp_pmda/src/tree.c b/src/libpcp_pmda/src/tree.c
+index 61f7086..b56001a 100644
+--- a/src/libpcp_pmda/src/tree.c
++++ b/src/libpcp_pmda/src/tree.c
+@@ -1,4 +1,5 @@
+ /*
++ * Copyright (c) 2014 Red Hat.
+  * Copyright (c) 2009-2010 Aconex.  All Rights Reserved.
+  * 
+  * This library is free software; you can redistribute it and/or modify it
+@@ -106,6 +107,8 @@ pmdaTreePMID(__pmnsTree *pmns, const char *name, pmID *pmid)
+ {
+     __pmnsNode *node;
+ 
++    if (!pmns || !pmns->root)
++	return PM_ERR_NAME;
+     if ((node = __pmdaNodeLookup(pmns->root->first, name)) == NULL)
+ 	return PM_ERR_NAME;
+     if (NONLEAF(node))
+diff --git a/src/pmdas/mmv/src/mmv.c b/src/pmdas/mmv/src/mmv.c
+index abaa785..f3ef26f 100644
+--- a/src/pmdas/mmv/src/mmv.c
++++ b/src/pmdas/mmv/src/mmv.c
+@@ -1,5 +1,5 @@
+ /*
+- * Copyright (c) 2012 Red Hat.
++ * Copyright (c) 2012-2014 Red Hat.
+  * Copyright (c) 2009-2010 Aconex. All Rights Reserved.
+  * Copyright (c) 1995-2000,2009 Silicon Graphics, Inc. All Rights Reserved.
+  *
+@@ -42,6 +42,7 @@ static int incnt;
+ 
+ static int reload;
+ static __pmnsTree * pmns;
++static int statsdir_code;		/* last statsdir stat code */
+ static time_t statsdir_ts;		/* last statsdir timestamp */
+ static char * prefix = "mmv";
+ 
+@@ -628,10 +629,25 @@ mmv_reload_maybe(pmdaExt *pmda)
+ 	}
+     }
+ 
+-    /* check if the directory has been modified */
+-    if (stat(statsdir, &s) >= 0 && s.st_mtime != statsdir_ts) {
+-	need_reload++;
+-	statsdir_ts = s.st_mtime;
++    /*
++     * check if the directory has been modified, reload if so;
++     * note modification may involve removal or newly appeared,
++     * a change in permissions from accessible to not (or vice-
++     * versa), and so on.
++     */
++    if (stat(statsdir, &s) >= 0) {
++	if (s.st_mtime != statsdir_ts) {
++	    need_reload++;
++	    statsdir_code = 0;
++	    statsdir_ts = s.st_mtime;
++	}
++    } else {
++	i = oserror();
++	if (statsdir_code != i) {
++	    statsdir_code = i;
++	    statsdir_ts = 0;
++	    need_reload++;
++	}
+     }
+ 
+     if (need_reload) {
+commit 3d64385188560aa3a26cdcf99e1d61fb34f3d845
+Author: Nathan Scott <nathans@redhat.com>
+Date:   Tue Feb 18 13:13:18 2014 +1100
+
+    More work bullet-proofing the libpcp_pmda dynamic tree code
+    
+    Deal with NULL calls coming into the API in several more places,
+    add recoverable error handling on hash rebuild calloc failure.
+
+diff --git a/src/libpcp_pmda/src/tree.c b/src/libpcp_pmda/src/tree.c
+index b56001a..2ece867 100644
+--- a/src/libpcp_pmda/src/tree.c
++++ b/src/libpcp_pmda/src/tree.c
+@@ -48,18 +48,22 @@ __pmdaTreeReindexHash(__pmnsTree *tree, __pmnsNode *root)
+ void
+ pmdaTreeRebuildHash(__pmnsTree *tree, int numpmid)
+ {
+-    int htabsize = numpmid / 5;
+-
+-    if (htabsize % 2 == 0) htabsize++;
+-    if (htabsize % 3 == 0) htabsize += 2;
+-    if (htabsize % 5 == 0) htabsize += 2;
+-    tree->htabsize = htabsize;
+-    tree->htab = (__pmnsNode **)calloc(htabsize, sizeof(__pmnsNode *));
+-    if (tree->htab == NULL)
+-	__pmNotifyErr(LOG_ERR, "%s: out of memory in pmns rebuild - %s",
+-			pmProgname, osstrerror());
+-    else
+-	__pmdaTreeReindexHash(tree, tree->root);
++    if (tree) {
++	int htabsize = numpmid / 5;
++
++	if (htabsize % 2 == 0) htabsize++;
++	if (htabsize % 3 == 0) htabsize += 2;
++	if (htabsize % 5 == 0) htabsize += 2;
++	tree->htabsize = htabsize;
++	tree->htab = (__pmnsNode **)calloc(htabsize, sizeof(__pmnsNode *));
++	if (tree->htab) {
++	    __pmdaTreeReindexHash(tree, tree->root);
++	} else {
++	    __pmNoMem("pmdaTreeRebuildHash",
++			htabsize * sizeof(__pmnsNode *), PM_RECOV_ERR);
++	    tree->htabsize = 0;
++	}
++    }
+ }
+ 
+ static int
+@@ -81,9 +85,9 @@ __pmdaNodeCount(__pmnsNode *parent)
+ int
+ pmdaTreeSize(__pmnsTree *pmns)
+ {
+-    if (!pmns)
+-	return 0;
+-    return __pmdaNodeCount(pmns->root);
++    if (pmns && pmns->root)
++	return __pmdaNodeCount(pmns->root);
++    return 0;
+ }
+ 
+ static __pmnsNode *
+@@ -105,16 +109,17 @@ __pmdaNodeLookup(__pmnsNode *node, const char *name)
+ int
+ pmdaTreePMID(__pmnsTree *pmns, const char *name, pmID *pmid)
+ {
+-    __pmnsNode *node;
+-
+-    if (!pmns || !pmns->root)
+-	return PM_ERR_NAME;
+-    if ((node = __pmdaNodeLookup(pmns->root->first, name)) == NULL)
+-	return PM_ERR_NAME;
+-    if (NONLEAF(node))
+-	return PM_ERR_NAME;
+-    *pmid = node->pmid;
+-    return 0;
++    if (pmns && pmns->root) {
++	__pmnsNode *node;
++
++	if ((node = __pmdaNodeLookup(pmns->root->first, name)) == NULL)
++	    return PM_ERR_NAME;
++	if (NONLEAF(node))
++	    return PM_ERR_NAME;
++	*pmid = node->pmid;
++	return 0;
++    }
++    return PM_ERR_NAME;
+ }
+ 
+ static char *

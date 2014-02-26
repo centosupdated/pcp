@@ -1,7 +1,7 @@
 Summary: System-level performance monitoring and performance management
 Name: pcp
-Version: 3.8.6
-%define buildversion 2
+Version: 3.8.10
+%define buildversion 8
 
 Release: %{buildversion}%{?dist}
 License: GPLv2+ and LGPLv2.1+
@@ -9,12 +9,34 @@ URL: http://oss.sgi.com/projects/pcp
 Group: Applications/System
 Source0: pcp-%{version}.src.tar.gz
 
-Patch1: bz1027236.patch
+# man pages for all of the PMDAs missing out (BZ 1053094)
+Patch1: bz1053094.patch
+# pmdalinux failure on unexpected ICMP types (BZ 1055826)
+Patch2: bz1055826.patch
+# ensure PMNS stdpmid files are installed (BZ 1059004)
+Patch3: bz1059004.patch
+# pmdammv induced pmcd segv during tests (BZ 1061330)
+Patch4: bz1061330.patch
+# python-pcp time API wrapper implementation (BZ 1062467)
+Patch5: bz1062467.patch
+# missing qualified output for newly added tests (BZ 1064311)
+Patch6: bz1064311.patch
+# PMDA install now works without a running pmcd (BZ 1062443)
+Patch7: bz1062443.patch
+# pmdalinux memory corruption issue on s390x (BZ 1064254)
+Patch8: bz1064254.patch
+# handful of QE-found test-induced failure fixes (BZ 987086)
+Patch9: bz987086.patch
+# multilib packaging support for libs and devel (BZ 1059642)
+Patch10: bz1059642.patch
+# update pmmgr to pcp 3.9.0+ level
+Patch11: bz1067547.patch
 
 BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 BuildRequires: procps autoconf bison flex
-BuildRequires: avahi-devel
 BuildRequires: nss-devel
+BuildRequires: rpm-devel
+BuildRequires: avahi-devel
 BuildRequires: python-devel
 BuildRequires: ncurses-devel
 BuildRequires: readline-devel
@@ -80,6 +102,21 @@ the interesting performance data in a system, and allows client
 applications to easily retrieve and process any subset of that data. 
 
 #
+# pcp-conf
+#
+%package conf
+License: LGPLv2+
+Group: Development/Libraries
+Summary: Performance Co-Pilot run-time configuration
+URL: http://oss.sgi.com/projects/pcp/
+
+# http://fedoraproject.org/wiki/Packaging:Conflicts "Splitting Packages"
+Conflicts: pcp-libs < 3.8.10-7
+
+%description conf
+Performance Co-Pilot (PCP) run-time configuration
+
+#
 # pcp-libs
 #
 %package libs
@@ -87,6 +124,8 @@ License: LGPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot run-time libraries
 URL: http://oss.sgi.com/projects/pcp/
+
+Requires: pcp-conf = %{version}-%{release}
 
 %description libs
 Performance Co-Pilot (PCP) run-time libraries
@@ -113,6 +152,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) test suite
 URL: http://oss.sgi.com/projects/pcp/
 Requires: pcp = %{version}-%{release}
+Requires: pcp-libs = %{version}-%{release}
 Requires: pcp-libs-devel = %{version}-%{release}
 
 %description testsuite
@@ -282,14 +322,23 @@ building Performance Metric API (PMAPI) tools using Python.
 
 %prep
 %setup -q
-%patch1 -p1 
+%patch1 -p1
+%patch2 -p1
+%patch3 -p1
+%patch4 -p1
+%patch5 -p1
+%patch6 -p1
+%patch7 -p1
+%patch8 -p1
+%patch9 -p1
+%patch10 -p1
+%patch11 -p1
 
 %clean
 rm -Rf $RPM_BUILD_ROOT
 
 %build
-%configure --with-rcdir=%{_initddir} --with-tmpdir=%{_tempsdir} \
-%{?_with_doc} %{?_with_ib}
+%configure --with-rcdir=%{_initddir} %{?_with_doc} %{?_with_ib}
 make default_pcp
 
 %install
@@ -304,6 +353,9 @@ mkdir -p $RPM_BUILD_ROOT/%{_localstatedir}/run/pcp
 # remove sheet2pcp until BZ 830923 and BZ 754678 are resolved.
 rm -f $RPM_BUILD_ROOT/%{_bindir}/sheet2pcp $RPM_BUILD_ROOT/%{_mandir}/man1/sheet2pcp.1.gz
 
+# remove configsz.h as this is not multilib friendly.
+rm -f $RPM_BUILD_ROOT/%{_includedir}/pcp/configsz.h
+
 %if %{disable_infiniband}
 # remove pmdainfiniband on platforms lacking IB devel packages.
 rm -f $RPM_BUILD_ROOT/%{_pmdasdir}/ib $RPM_BUILD_ROOT/man1/pmdaib.1.gz
@@ -311,7 +363,7 @@ rm -fr $RPM_BUILD_ROOT/%{_pmdasdir}/infiniband
 %endif
 
 # default chkconfig off for Fedora and RHEL
-for f in $RPM_BUILD_ROOT/%{_initddir}/{pcp,pmcd,pmlogger,pmie,pmwebd,pmproxy}; do
+for f in $RPM_BUILD_ROOT/%{_initddir}/{pcp,pmcd,pmlogger,pmie,pmwebd,pmmgr,pmproxy}; do
 	sed -i -e '/^# chkconfig/s/:.*$/: - 95 05/' -e '/^# Default-Start:/s/:.*$/:/' $f
 done
 
@@ -330,13 +382,16 @@ sed -e 's#^#'%{_mandir}'\/man1\/#' >base_man1files.list
 cat base_pmdas.list base_binfiles.list base_man1files.list > base_specialfiles.list
 
 %pre testsuite
+test -d %{_testsdir} || mkdir -p -m 755 %{_testsdir}
 getent group pcpqa >/dev/null || groupadd -r pcpqa
 getent passwd pcpqa >/dev/null || \
-  useradd -c "PCP Quality Assurance" -g pcpqa -d %{_testsdir} -m -r -s /bin/bash pcpqa 2>/dev/null
+  useradd -c "PCP Quality Assurance" -g pcpqa -d %{_testsdir} -M -r -s /bin/bash pcpqa 2>/dev/null
+chown -R pcpqa:pcpqa %{_testsdir} 2>/dev/null
 exit 0
 
 %post testsuite
 chown -R pcpqa:pcpqa %{_testsdir} 2>/dev/null
+chmod 755 %{_testsdir} 2>/dev/null
 exit 0
 
 %pre
@@ -391,21 +446,25 @@ exit 0
 %preun
 if [ "$1" -eq 0 ]
 then
-    #
-    # Stop daemons before erasing the package
-    #
+    # stop daemons before erasing the package
     /sbin/service pmlogger stop >/dev/null 2>&1
     /sbin/service pmie stop >/dev/null 2>&1
     /sbin/service pmproxy stop >/dev/null 2>&1
     /sbin/service pmwebd stop >/dev/null 2>&1
+    /sbin/service pmmgr stop >/dev/null 2>&1
     /sbin/service pmcd stop >/dev/null 2>&1
 
     /sbin/chkconfig --del pcp >/dev/null 2>&1
     /sbin/chkconfig --del pmcd >/dev/null 2>&1
     /sbin/chkconfig --del pmlogger >/dev/null 2>&1
     /sbin/chkconfig --del pmie >/dev/null 2>&1
+    /sbin/chkconfig --del pmmgr >/dev/null 2>&1
     /sbin/chkconfig --del pmwebd >/dev/null 2>&1
     /sbin/chkconfig --del pmproxy >/dev/null 2>&1
+
+    # cleanup namespace state/flag, may still exist
+    PCP_PMNS_DIR=%{_pmnsdir}
+    rm -f "$PCP_PMNS_DIR/.NeedRebuild" >/dev/null 2>&1
 fi
 
 %post
@@ -442,16 +501,19 @@ done
 chown -R pcp:pcp %{_logsdir}/pmcd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmlogger 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmie 2>/dev/null
+chown -R pcp:pcp %{_logsdir}/pmmgr 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmwebd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
-# we only need this manual Rebuild as long as pmcd is condstart below
-[ -f "$PCP_PMNS_DIR/root" ] || ( cd "$PCP_PMNS_DIR" && ./Rebuild -sud )
+touch "$PCP_PMNS_DIR/.NeedRebuild"
+chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 /sbin/chkconfig --add pmcd >/dev/null 2>&1
 /sbin/service pmcd condrestart
 /sbin/chkconfig --add pmlogger >/dev/null 2>&1
 /sbin/service pmlogger condrestart
 /sbin/chkconfig --add pmie >/dev/null 2>&1
 /sbin/service pmie condrestart
+/sbin/chkconfig --add pmmgr >/dev/null 2>&1
+/sbin/service pmmgr condrestart
 /sbin/chkconfig --add pmwebd >/dev/null 2>&1
 /sbin/service pmwebd condrestart
 /sbin/chkconfig --add pmproxy >/dev/null 2>&1
@@ -475,7 +537,9 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %dir %{_localstatedir}/lib/pcp
 %dir %{_localstatedir}/lib/pcp/config
 %dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmda
-%dir %attr(1777,root,root) %{_tempsdir}
+%dir %attr(0775,pcp,pcp) %{_tempsdir}
+%dir %attr(0775,pcp,pcp) %{_tempsdir}/pmie
+%dir %attr(0775,pcp,pcp) %{_tempsdir}/pmlogger
 
 %{_libexecdir}/pcp
 %{_datadir}/pcp/lib
@@ -490,6 +554,7 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %{_initddir}/pmcd
 %{_initddir}/pmlogger
 %{_initddir}/pmie
+%{_initddir}/pmmgr
 %{_initddir}/pmwebd
 %{_initddir}/pmproxy
 %{_mandir}/man5/*
@@ -503,6 +568,7 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %config(noreplace) %{_confdir}/pmcd/pmcd.conf
 %config(noreplace) %{_confdir}/pmcd/pmcd.options
 %config(noreplace) %{_confdir}/pmcd/rc.local
+%config(noreplace) %{_confdir}/pmmgr/pmmgr.options
 %config(noreplace) %{_confdir}/pmwebd/pmwebd.options
 %config(noreplace) %{_confdir}/pmproxy/pmproxy.options
 %dir %attr(0775,pcp,pcp) %{_confdir}/pmie
@@ -521,13 +587,17 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %endif				# ppc
 %endif
 
-%files libs
+%files conf
 %defattr(-,root,root)
 
 %dir %{_includedir}/pcp
 %{_includedir}/pcp/builddefs
 %{_includedir}/pcp/buildrules
 %config %{_sysconfdir}/pcp.conf
+
+%files libs
+%defattr(-,root,root)
+
 %{_libdir}/libpcp.so.3
 %{_libdir}/libpcp_gui.so.2
 %{_libdir}/libpcp_mmv.so.1
@@ -607,6 +677,47 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %defattr(-,root,root)
 
 %changelog
+* Wed Feb 26 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-8
+- Update pmmgr to pcp 3.9.0+ level (BZ 1067547)
+
+* Tue Feb 25 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-7
+- Fix a handful of QE-found test-induced failures (BZ 987086)
+- Multilib packaging support for libs and devel (BZ 1059642)
+
+* Tue Feb 18 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-6
+- Added missing qualified output for test qa/844 (BZ 1064311)
+- Fix pmdalinux memory corruption issue on s390x (BZ 1064254)
+- PMDA installation works without a running pmcd (BZ 1062443)
+- Fix some more issues in pcpqa account creation (BZ 1025688)
+
+* Mon Feb 10 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-5
+- Resolve pmdammv induced pmcd segv during tests (BZ 1061330)
+- Fix python-pcp time API wrapper implementation (BZ 1062467)
+
+* Wed Jan 29 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-4
+- Ensure the PMNS stdpmid files are installed (BZ 1059004)
+
+* Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 3.8.10-3
+- Mass rebuild 2014-01-24
+
+* Wed Jan 22 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-2
+- Fix pmdalinux failure on unexpected ICMP types (BZ 1055826)
+- Add man pages for all of the PMDAs missing out (BZ 1053094)
+
+* Wed Jan 15 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-1
+- Add symbol-versioning for PCP shared libraries (BZ 1037771)
+- Fix pmcd/Avahi interaction with multiple ports (BZ 1035513)
+- Confine set of exported symbols from DSO PMDAs (BZ 1025694)
+- Ensure pcpqa user created by pcp-testsuite rpm (BZ 1025688)
+- Remove empty pmlogger configuration directory (BZ 1025599)
+- Resolve warning messages from pcp rpm scripts (BZ 1025587)
+- Remove world-writeable private temp directory (BZ 1025583)
+- Tackle remaining failing pcp-testsuite cases (BZ 987086)
+- Update to latest PCP sources.
+
+* Fri Dec 27 2013 Daniel Mach <dmach@redhat.com> - 3.8.6-3
+- Mass rebuild 2013-12-27
+
 * Wed Nov 06 2013 Frank Ch. Eigler <fche@redhat.com> - 3.8.6-2
 - BZ1027236: adapt to droppage of nss export ciphers
 
