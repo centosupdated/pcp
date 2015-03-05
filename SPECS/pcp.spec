@@ -1,36 +1,38 @@
 Summary: System-level performance monitoring and performance management
 Name: pcp
-Version: 3.8.10
+Version: 3.9.10
 %define buildversion 8
 
 Release: %{buildversion}%{?dist}
-License: GPLv2+ and LGPLv2.1+
-URL: http://oss.sgi.com/projects/pcp
+License: GPLv2+ and LGPLv2.1+ and CC-BY
+URL: http://www.pcp.io
 Group: Applications/System
 Source0: pcp-%{version}.src.tar.gz
+Source1: pcp-webjs.src.tar.gz
 
-# man pages for all of the PMDAs missing out (BZ 1053094)
-Patch1: bz1053094.patch
-# pmdalinux failure on unexpected ICMP types (BZ 1055826)
-Patch2: bz1055826.patch
-# ensure PMNS stdpmid files are installed (BZ 1059004)
-Patch3: bz1059004.patch
-# pmdammv induced pmcd segv during tests (BZ 1061330)
-Patch4: bz1061330.patch
-# python-pcp time API wrapper implementation (BZ 1062467)
-Patch5: bz1062467.patch
-# missing qualified output for newly added tests (BZ 1064311)
-Patch6: bz1064311.patch
-# PMDA install now works without a running pmcd (BZ 1062443)
-Patch7: bz1062443.patch
-# pmdalinux memory corruption issue on s390x (BZ 1064254)
-Patch8: bz1064254.patch
-# handful of QE-found test-induced failure fixes (BZ 987086)
-Patch9: bz987086.patch
-# multilib packaging support for libs and devel (BZ 1059642)
-Patch10: bz1059642.patch
-# update pmmgr to pcp 3.9.0+ level
-Patch11: bz1067547.patch
+# pcpfans updates post-rebase
+Patch0: rhbz1107734.patch
+# qmake build issue
+Patch1: rhbz1152503.patch
+# web fixes and packaging rework
+Patch2: rhbz1163560.patch
+# fixes targetting QE failures
+Patch3: rhbz1161515.patch
+
+# There is no papi-devel package for s390 or prior to rhel6, disable it
+%ifarch s390 s390x
+%{!?disable_papi: %global disable_papi 1}
+%else
+%{!?disable_papi: %global disable_papi 0%{?rhel} < 6}
+%endif
+
+%define disable_microhttpd 0
+%define disable_cairo 0
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+%define disable_qt 0
+%else
+%define disable_qt 1
+%endif
 
 BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 BuildRequires: procps autoconf bison flex
@@ -41,14 +43,30 @@ BuildRequires: python-devel
 BuildRequires: ncurses-devel
 BuildRequires: readline-devel
 BuildRequires: cyrus-sasl-devel
+%if !%{disable_papi}
+BuildRequires: papi-devel
+%endif
+%if !%{disable_microhttpd}
 BuildRequires: libmicrohttpd-devel
+%endif
+%if !%{disable_cairo}
+BuildRequires: cairo-devel
+%endif
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+BuildRequires: systemtap-sdt-devel
+%else
 %ifnarch ppc ppc64
 BuildRequires: systemtap-sdt-devel
+%endif
 %endif
 BuildRequires: perl(ExtUtils::MakeMaker)
 BuildRequires: initscripts man
 %if 0%{?fedora} >= 18 || 0%{?rhel} >= 7
 BuildRequires: systemd-devel
+%endif
+%if !%{disable_qt}
+BuildRequires: desktop-file-utils
+BuildRequires: qt4-devel >= 4.4
 %endif
  
 Requires: bash gawk sed grep fileutils findutils initscripts perl
@@ -60,19 +78,30 @@ Requires: python-ctypes
 Requires: pcp-libs = %{version}-%{release}
 Requires: python-pcp = %{version}-%{release}
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Obsoletes: pcp-gui-debuginfo
+Obsoletes: pcp-pmda-nvidia
 
 %global tapsetdir      %{_datadir}/systemtap/tapset
 
 %define _confdir  %{_sysconfdir}/pcp
-%define _initddir %{_sysconfdir}/rc.d/init.d
 %define _logsdir  %{_localstatedir}/log/pcp
 %define _pmnsdir  %{_localstatedir}/lib/pcp/pmns
 %define _tempsdir %{_localstatedir}/lib/pcp/tmp
 %define _pmdasdir %{_localstatedir}/lib/pcp/pmdas
 %define _testsdir %{_localstatedir}/lib/pcp/testsuite
+%define _pixmapdir %{_datadir}/pcp-gui/pixmaps
+%define _booksdir %{_datadir}/doc/pcp-doc
 
 %if 0%{?fedora} >= 20
 %define _with_doc --with-docdir=%{_docdir}/%{name}
+%endif
+%if 0%{?fedora} >= 19 || 0%{?rhel} >= 7
+%define _initddir %{_datadir}/pcp/lib
+%define disable_systemd 0
+%else
+%define _initddir %{_sysconfdir}/rc.d/init.d
+%define _with_initd --with-rcdir=%{_initddir}
+%define disable_systemd 1
 %endif
 
 # we never want Infiniband on s390 platforms
@@ -93,6 +122,14 @@ Requires: perl-PCP-PMDA = %{version}-%{release}
 %define _with_ib --with-infiniband=no
 %endif
 
+%if !%{disable_papi}
+%define _with_papi --with-papi=yes
+%endif
+
+%if %{disable_qt}
+%define _with_ib --with-qt=no
+%endif
+
 %description
 Performance Co-Pilot (PCP) provides a framework and services to support
 system-level performance monitoring and performance management. 
@@ -108,10 +145,10 @@ applications to easily retrieve and process any subset of that data.
 License: LGPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot run-time configuration
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 
 # http://fedoraproject.org/wiki/Packaging:Conflicts "Splitting Packages"
-Conflicts: pcp-libs < 3.8.10-7
+Conflicts: pcp-libs < 3.9
 
 %description conf
 Performance Co-Pilot (PCP) run-time configuration
@@ -123,8 +160,7 @@ Performance Co-Pilot (PCP) run-time configuration
 License: LGPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot run-time libraries
-URL: http://oss.sgi.com/projects/pcp/
-
+URL: http://www.pcp.io
 Requires: pcp-conf = %{version}-%{release}
 
 %description libs
@@ -137,7 +173,7 @@ Performance Co-Pilot (PCP) run-time libraries
 License: GPLv2+ and LGPLv2.1+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) development headers and documentation
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description libs-devel
@@ -150,13 +186,72 @@ Performance Co-Pilot (PCP) headers, documentation and tools for development.
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) test suite
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release}
 Requires: pcp-libs = %{version}-%{release}
 Requires: pcp-libs-devel = %{version}-%{release}
+Obsoletes: pcp-gui-testsuite
 
 %description testsuite
 Quality assurance test suite for Performance Co-Pilot (PCP).
+
+#
+# pcp-manager
+#
+%package manager
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) manager daemon
+URL: http://www.pcp.io
+Requires: pcp = %{version}-%{release}
+Requires: pcp-libs = %{version}-%{release}
+
+%description manager
+An optional daemon (pmmgr) that manages a collection of pmlogger and
+pmie daemons, for a set of discovered local and remote hosts running
+the performance metrics collection daemon (pmcd).  It ensures these
+daemons are running when appropriate, and manages their log rotation
+needs (which are particularly complex in the case of pmlogger).
+The base PCP package provides comparable functionality through cron
+scripts which predate this daemon but do still provide effective and
+efficient log management services.
+The pcp-manager package aims to aggressively enable new PCP features
+and as a result may not be suited to all production environments.
+
+%if !%{disable_microhttpd}
+#
+# pcp-webapi
+#
+%package webapi
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) web API service
+URL: http://www.pcp.io
+Requires: pcp-libs = %{version}-%{release}
+
+%description webapi
+Provides a daemon (pmwebd) that binds a large subset of the Performance
+Co-Pilot (PCP) client API (PMAPI) to RESTful web applications using the
+HTTP (PMWEBAPI) protocol.
+%endif
+
+%if !%{disable_microhttpd}
+#
+# pcp-webjs
+#
+%package webjs
+License: ASL2.0 and MIT and CC-BY
+Group: Applications/System
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+BuildArch: noarch
+%endif
+Summary: Performance Co-Pilot (PCP) web applications
+URL: http://www.pcp.io
+
+%description webjs
+Javascript web application content for the Performance Co-Pilot (PCP)
+web service.
+%endif
 
 #
 # perl-PCP-PMDA. This is the PCP agent perl binding.
@@ -165,7 +260,7 @@ Quality assurance test suite for Performance Co-Pilot (PCP).
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings and documentation
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description -n perl-PCP-PMDA
@@ -182,7 +277,7 @@ an application, etc.
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for PCP Memory Mapped Values
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description -n perl-PCP-MMV
@@ -200,7 +295,7 @@ and analysis with pmchart, pmie, pmlogger and other PCP tools.
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for importing external data into PCP archives
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description -n perl-PCP-LogImport
@@ -208,14 +303,14 @@ The PCP::LogImport module contains the Perl language bindings for
 importing data in various 3rd party formats into PCP archives so
 they can be replayed with standard PCP monitoring tools.
 
- #
+#
 # perl-PCP-LogSummary
 #
 %package -n perl-PCP-LogSummary
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for post-processing output of pmlogsummary
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description -n perl-PCP-LogSummary
@@ -233,7 +328,7 @@ exporting this data into third-party tools (e.g. spreadsheets).
 License: LGPLv2+
 Group: Applications/System
 Summary: Performance Co-Pilot tools for importing sar data into PCP archive logs
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 Requires: perl-PCP-LogImport = %{version}-%{release}
 Requires: sysstat
@@ -249,7 +344,7 @@ into standard PCP archive logs for replay with any PCP monitoring tool.
 License: LGPLv2+
 Group: Applications/System
 Summary: Performance Co-Pilot tools for importing iostat data into PCP archive logs
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 Requires: perl-PCP-LogImport = %{version}-%{release}
 Requires: sysstat
@@ -265,7 +360,7 @@ into standard PCP archive logs for replay with any PCP monitoring tool.
 License: LGPLv2+
 Group: Applications/System
 Summary: Performance Co-Pilot tools for importing MTRG data into PCP archive logs
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 Requires: perl-PCP-LogImport = %{version}-%{release}
 
@@ -280,12 +375,29 @@ into standard PCP archive logs for replay with any PCP monitoring tool.
 License: LGPLv2+
 Group: Applications/System
 Summary: Performance Co-Pilot tools for importing collectl log files into PCP archive logs
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description import-collectl2pcp
 Performance Co-Pilot (PCP) front-end tools for importing collectl data
 into standard PCP archive logs for replay with any PCP monitoring tool.
+
+%if !%{disable_papi}
+#
+# pcp-pmda-papi
+#
+%package pmda-papi
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics for Performance API and hardware counters
+URL: http://www.pcp.io
+Requires: pcp-libs = %{version}-%{release}
+BuildRequires: papi-devel
+
+%description pmda-papi
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+collecting hardware counters statistics through PAPI (Performance API).
+%endif
 
 %if !%{disable_infiniband}
 #
@@ -295,7 +407,7 @@ into standard PCP archive logs for replay with any PCP monitoring tool.
 License: GPLv2+
 Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for Infiniband HCAs and switches
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 Requires: libibmad >= 1.3.7 libibumad >= 1.3.7
 BuildRequires: libibmad-devel >= 1.3.7 libibumad-devel >= 1.3.7
@@ -313,32 +425,68 @@ but can also be configured to monitor remote GUIDs such as IB switches.
 License: GPLv2+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Python bindings and documentation
-URL: http://oss.sgi.com/projects/pcp/
+URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 
 %description -n python-pcp
-The python PCP module contains the language bindings for
-building Performance Metric API (PMAPI) tools using Python.
+This python PCP module contains the language bindings for
+Performance Metric API (PMAPI) monitor tools and Performance
+Metric Domain Agent (PMDA) collector tools written in Python.
+
+%if !%{disable_qt}
+#
+# pcp-gui package for Qt tools
+#
+%package -n pcp-gui
+License: GPLv2+ and LGPLv2+ and LGPLv2+ with exceptions
+Group: Applications/System
+Summary: Visualization tools for the Performance Co-Pilot toolkit
+URL: http://www.pcp.io
+Requires: pcp-libs = %{version}-%{release}
+
+%description -n pcp-gui
+Visualization tools for the Performance Co-Pilot toolkit.
+The pcp-gui package primarily includes visualization tools for
+monitoring systems using live and archived Performance Co-Pilot
+(PCP) sources.
+%endif
+
+#
+# pcp-doc package
+#
+%package -n pcp-doc
+License: GPLv2+ and CC-BY
+Group: Documentation
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+BuildArch: noarch
+%endif
+Summary: Documentation and tutorial for the Performance Co-Pilot
+URL: http://www.pcp.io
+
+%description -n pcp-doc
+Documentation and tutorial for the Performance Co-Pilot
+Performance Co-Pilot (PCP) provides a framework and services to support
+system-level performance monitoring and performance management.
+
+The pcp-doc package provides useful information on using and
+configuring the Performance Co-Pilot (PCP) toolkit for system
+level performance management.  It includes tutorials, HOWTOs,
+and other detailed documentation about the internals of core
+PCP utilities and daemons, and the PCP graphical tools.
 
 %prep
 %setup -q
+%setup -q -T -D -a 1
+%patch0 -p1
 %patch1 -p1
 %patch2 -p1
 %patch3 -p1
-%patch4 -p1
-%patch5 -p1
-%patch6 -p1
-%patch7 -p1
-%patch8 -p1
-%patch9 -p1
-%patch10 -p1
-%patch11 -p1
 
 %clean
 rm -Rf $RPM_BUILD_ROOT
 
 %build
-%configure --with-rcdir=%{_initddir} %{?_with_doc} %{?_with_ib}
+%configure %{?_with_initd} %{?_with_doc} %{?_with_ib} %{?_with_papi} %{?_with_qt}
 make default_pcp
 
 %install
@@ -346,9 +494,10 @@ rm -Rf $RPM_BUILD_ROOT
 export NO_CHOWN=true DIST_ROOT=$RPM_BUILD_ROOT
 make install_pcp
 
+PCP_GUI='pmchart|pmconfirm|pmdumptext|pmmessage|pmquery|pmsnap|pmtime'
+
 # Fix stuff we do/don't want to ship
 rm -f $RPM_BUILD_ROOT/%{_libdir}/*.a
-mkdir -p $RPM_BUILD_ROOT/%{_localstatedir}/run/pcp
 
 # remove sheet2pcp until BZ 830923 and BZ 754678 are resolved.
 rm -f $RPM_BUILD_ROOT/%{_bindir}/sheet2pcp $RPM_BUILD_ROOT/%{_mandir}/man1/sheet2pcp.1.gz
@@ -356,30 +505,74 @@ rm -f $RPM_BUILD_ROOT/%{_bindir}/sheet2pcp $RPM_BUILD_ROOT/%{_mandir}/man1/sheet
 # remove configsz.h as this is not multilib friendly.
 rm -f $RPM_BUILD_ROOT/%{_includedir}/pcp/configsz.h
 
+%if %{disable_microhttpd}
+rm -f $RPM_BUILD_ROOT/%{_mandir}/man1/pmwebd.*
+rm -f $RPM_BUILD_ROOT/%{_mandir}/man3/PMWEBAPI.*
+rm -fr $RPM_BUILD_ROOT/%{_confdir}/pmwebd
+rm -fr $RPM_BUILD_ROOT/%{_initddir}/pmwebd
+rm -fr $RPM_BUILD_ROOT/%{_unitdir}/pmwebd.service
+rm -f $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin/pmwebd
+%else
+mv pcp-webjs/* $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps
+rmdir pcp-webjs
+%endif
+
 %if %{disable_infiniband}
 # remove pmdainfiniband on platforms lacking IB devel packages.
-rm -f $RPM_BUILD_ROOT/%{_pmdasdir}/ib $RPM_BUILD_ROOT/man1/pmdaib.1.gz
+rm -f $RPM_BUILD_ROOT/%{_pmdasdir}/ib
+rm -f $RPM_BUILD_ROOT/%{_mandir}/man1/pmdaib.1.gz
 rm -fr $RPM_BUILD_ROOT/%{_pmdasdir}/infiniband
+%endif
+
+%if %{disable_qt}
+rm -fr $RPM_BUILD_ROOT/%{_pixmapdir}
+rm -fr $RPM_BUILD_ROOT/%{_confdir}/pmsnap
+rm -f `find $RPM_BUILD_ROOT/%{_mandir}/man1 | egrep "$PCP_GUI"`
+%else
+rm -rf $RPM_BUILD_ROOT/usr/share/doc/pcp-gui
+desktop-file-validate $RPM_BUILD_ROOT/%{_datadir}/applications/pmchart.desktop
 %endif
 
 # default chkconfig off for Fedora and RHEL
 for f in $RPM_BUILD_ROOT/%{_initddir}/{pcp,pmcd,pmlogger,pmie,pmwebd,pmmgr,pmproxy}; do
+	test -f "$f" || continue
 	sed -i -e '/^# chkconfig/s/:.*$/: - 95 05/' -e '/^# Default-Start:/s/:.*$/:/' $f
 done
 
 # list of PMDAs in the base pkg
 ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
-egrep -v 'simple|sample|trivial|txmon' |\
-egrep -v '^ib$|infiniband' |\
-sed -e 's#^#'%{_pmdasdir}'\/#' >base_pmdas.list
+  egrep -v 'simple|sample|trivial|txmon' |\
+  egrep -v '^ib$|infiniband' |\
+  egrep -v 'papi' |\
+  sed -e 's#^#'%{_pmdasdir}'\/#' >base_pmdas.list
 
-# bin and man1 files except those split out into sub packages
-ls -1 $RPM_BUILD_ROOT/%{_bindir} | egrep -v '2pcp' |\
-sed -e 's#^#'%{_bindir}'\/#' >base_binfiles.list
-ls -1 $RPM_BUILD_ROOT/%{_mandir}/man1 | egrep -v '2pcp|pmdaib' |\
-sed -e 's#^#'%{_mandir}'\/man1\/#' >base_man1files.list
+# all base pcp package files except those split out into sub packages
+ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
+  sed -e 's#^#'%{_bindir}'\/#' >base_bin.list
+ls -1 $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin |\
+  sed -e 's#^#'%{_libexecdir}/pcp/bin'\/#' >base_exec.list
+ls -1 $RPM_BUILD_ROOT/%{_mandir}/man1 |\
+  sed -e 's#^#'%{_mandir}'\/man1\/#' >base_man.list
+ls -1 $RPM_BUILD_ROOT/%{_booksdir} |\
+  sed -e 's#^#'%{_booksdir}'\/#' > pcp-doc.list
+ls -1 $RPM_BUILD_ROOT/%{_datadir}/pcp/demos/tutorials |\
+  sed -e 's#^#'%{_datadir}/pcp/demos/tutorials'\/#' >>pcp-doc.list
+%if !%{disable_qt}
+ls -1 $RPM_BUILD_ROOT/%{_pixmapdir} |\
+  sed -e 's#^#'%{_pixmapdir}'\/#' > pcp-gui.list
+cat base_bin.list base_exec.list base_man.list |\
+  egrep "$PCP_GUI" >> pcp-gui.list
+%endif
+cat base_pmdas.list base_bin.list base_exec.list base_man.list |\
+  egrep -v 'pmdaib|pmmgr|pmweb|pmsnap|2pcp' |\
+  egrep -v "$PCP_GUI|pixmaps|pcp-doc|tutorials" |\
+  egrep -v %{_confdir} | egrep -v %{_logsdir} > base.list
 
-cat base_pmdas.list base_binfiles.list base_man1files.list > base_specialfiles.list
+# all devel pcp package files except those split out into sub packages
+ls -1 $RPM_BUILD_ROOT/%{_mandir}/man3 |\
+sed -e 's#^#'%{_mandir}'\/man3\/#' | egrep -v '3pm|PMWEBAPI' >devel.list
+ls -1 $RPM_BUILD_ROOT/%{_datadir}/pcp/demos |\
+sed -e 's#^#'%{_datadir}'\/pcp\/demos\/#' | egrep -v tutorials >> devel.list
 
 %pre testsuite
 test -d %{_testsdir} || mkdir -p -m 755 %{_testsdir}
@@ -391,7 +584,6 @@ exit 0
 
 %post testsuite
 chown -R pcpqa:pcpqa %{_testsdir} 2>/dev/null
-chmod 755 %{_testsdir} 2>/dev/null
 exit 0
 
 %pre
@@ -436,36 +628,91 @@ save_configs_script()
 # migrate and clean configs if we have had a previous in-use installation
 [ -d "$PCP_LOG_DIR" ] || exit 0	# no configuration file upgrades required
 rm -f "$PCP_LOG_DIR/configs.sh"
-for daemon in pmcd pmie pmlogger pmwebd pmproxy
+for daemon in pmcd pmie pmlogger pmproxy
 do
     save_configs_script >> "$PCP_LOG_DIR/configs.sh" "$PCP_SYSCONF_DIR/$daemon" \
         /var/lib/pcp/config/$daemon /etc/$daemon /etc/pcp/$daemon /etc/sysconfig/$daemon
 done
 exit 0
 
+%if !%{disable_microhttpd}
+%preun webapi
+if [ "$1" -eq 0 ]
+then
+%if !%{disable_systemd}
+    systemctl --no-reload disable pmwebd.service >/dev/null 2>&1
+    systemctl stop pmwebd.service >/dev/null 2>&1
+%else
+    /sbin/service pmwebd stop >/dev/null 2>&1
+    /sbin/chkconfig --del pmwebd >/dev/null 2>&1
+%endif
+fi
+%endif
+
+%preun manager
+if [ "$1" -eq 0 ]
+then
+%if !%{disable_systemd}
+    systemctl --no-reload disable pmmgr.service >/dev/null 2>&1
+    systemctl stop pmmgr.service >/dev/null 2>&1
+%else
+    /sbin/service pmmgr stop >/dev/null 2>&1
+    /sbin/chkconfig --del pmmgr >/dev/null 2>&1
+%endif
+fi
+
 %preun
 if [ "$1" -eq 0 ]
 then
     # stop daemons before erasing the package
-    /sbin/service pmlogger stop >/dev/null 2>&1
-    /sbin/service pmie stop >/dev/null 2>&1
-    /sbin/service pmproxy stop >/dev/null 2>&1
-    /sbin/service pmwebd stop >/dev/null 2>&1
-    /sbin/service pmmgr stop >/dev/null 2>&1
-    /sbin/service pmcd stop >/dev/null 2>&1
+    %if !%{disable_systemd}
+	systemctl --no-reload disable pmlogger.service >/dev/null 2>&1
+	systemctl --no-reload disable pmie.service >/dev/null 2>&1
+	systemctl --no-reload disable pmproxy.service >/dev/null 2>&1
+	systemctl --no-reload disable pmcd.service >/dev/null 2>&1
 
-    /sbin/chkconfig --del pcp >/dev/null 2>&1
-    /sbin/chkconfig --del pmcd >/dev/null 2>&1
-    /sbin/chkconfig --del pmlogger >/dev/null 2>&1
-    /sbin/chkconfig --del pmie >/dev/null 2>&1
-    /sbin/chkconfig --del pmmgr >/dev/null 2>&1
-    /sbin/chkconfig --del pmwebd >/dev/null 2>&1
-    /sbin/chkconfig --del pmproxy >/dev/null 2>&1
+	systemctl stop pmlogger.service >/dev/null 2>&1
+	systemctl stop pmie.service >/dev/null 2>&1
+	systemctl stop pmproxy.service >/dev/null 2>&1
+	systemctl stop pmcd.service >/dev/null 2>&1
+    %else
+	/sbin/service pmlogger stop >/dev/null 2>&1
+	/sbin/service pmie stop >/dev/null 2>&1
+	/sbin/service pmproxy stop >/dev/null 2>&1
+	/sbin/service pmcd stop >/dev/null 2>&1
 
+	/sbin/chkconfig --del pcp >/dev/null 2>&1
+	/sbin/chkconfig --del pmcd >/dev/null 2>&1
+	/sbin/chkconfig --del pmlogger >/dev/null 2>&1
+	/sbin/chkconfig --del pmie >/dev/null 2>&1
+	/sbin/chkconfig --del pmproxy >/dev/null 2>&1
+    %endif
     # cleanup namespace state/flag, may still exist
     PCP_PMNS_DIR=%{_pmnsdir}
     rm -f "$PCP_PMNS_DIR/.NeedRebuild" >/dev/null 2>&1
 fi
+
+%if !%{disable_microhttpd}
+%post webapi
+chown -R pcp:pcp %{_logsdir}/pmwebd 2>/dev/null
+%if !%{disable_systemd}
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl condrestart pmwebd.service >/dev/null 2>&1
+%else
+    /sbin/chkconfig --add pmwebd >/dev/null 2>&1
+    /sbin/service pmwebd condrestart
+%endif
+%endif
+
+%post manager
+chown -R pcp:pcp %{_logsdir}/pmmgr 2>/dev/null
+%if !%{disable_systemd}
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl condrestart pmmgr.service >/dev/null 2>&1
+%else
+    /sbin/chkconfig --add pmmgr >/dev/null 2>&1
+    /sbin/service pmmgr condrestart
+%endif
 
 %post
 PCP_LOG_DIR=%{_logsdir}
@@ -501,28 +748,30 @@ done
 chown -R pcp:pcp %{_logsdir}/pmcd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmlogger 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmie 2>/dev/null
-chown -R pcp:pcp %{_logsdir}/pmmgr 2>/dev/null
-chown -R pcp:pcp %{_logsdir}/pmwebd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 touch "$PCP_PMNS_DIR/.NeedRebuild"
 chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
-/sbin/chkconfig --add pmcd >/dev/null 2>&1
-/sbin/service pmcd condrestart
-/sbin/chkconfig --add pmlogger >/dev/null 2>&1
-/sbin/service pmlogger condrestart
-/sbin/chkconfig --add pmie >/dev/null 2>&1
-/sbin/service pmie condrestart
-/sbin/chkconfig --add pmmgr >/dev/null 2>&1
-/sbin/service pmmgr condrestart
-/sbin/chkconfig --add pmwebd >/dev/null 2>&1
-/sbin/service pmwebd condrestart
-/sbin/chkconfig --add pmproxy >/dev/null 2>&1
-/sbin/service pmproxy condrestart
+%if !%{disable_systemd}
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl condrestart pmcd.service >/dev/null 2>&1
+    systemctl condrestart pmlogger.service >/dev/null 2>&1
+    systemctl condrestart pmie.service >/dev/null 2>&1
+    systemctl condrestart pmproxy.service >/dev/null 2>&1
+%else
+    /sbin/chkconfig --add pmcd >/dev/null 2>&1
+    /sbin/service pmcd condrestart
+    /sbin/chkconfig --add pmlogger >/dev/null 2>&1
+    /sbin/service pmlogger condrestart
+    /sbin/chkconfig --add pmie >/dev/null 2>&1
+    /sbin/service pmie condrestart
+    /sbin/chkconfig --add pmproxy >/dev/null 2>&1
+    /sbin/service pmproxy condrestart
+%endif
 
 %post libs -p /sbin/ldconfig
 %postun libs -p /sbin/ldconfig
 
-%files -f base_specialfiles.list
+%files -f base.list
 #
 # Note: there are some headers (e.g. domain.h) and in a few cases some
 # C source files that rpmlint complains about. These are not devel files,
@@ -531,53 +780,66 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %defattr(-,root,root)
 %doc CHANGELOG COPYING INSTALL README VERSION.pcp pcp.lsm
 
+%dir %{_confdir}
 %dir %{_pmdasdir}
 %dir %{_datadir}/pcp
-%dir %attr(0775,pcp,pcp) %{_localstatedir}/run/pcp
 %dir %{_localstatedir}/lib/pcp
 %dir %{_localstatedir}/lib/pcp/config
-%dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmda
 %dir %attr(0775,pcp,pcp) %{_tempsdir}
 %dir %attr(0775,pcp,pcp) %{_tempsdir}/pmie
 %dir %attr(0775,pcp,pcp) %{_tempsdir}/pmlogger
 
-%{_libexecdir}/pcp
-%{_datadir}/pcp/lib
-%attr(0775,pcp,pcp) %{_logsdir}
+%dir %{_datadir}/pcp/lib
+%{_datadir}/pcp/lib/ReplacePmnsSubtree
+%{_datadir}/pcp/lib/bashproc.sh
+%{_datadir}/pcp/lib/lockpmns
+%{_datadir}/pcp/lib/pmdaproc.sh
+%{_datadir}/pcp/lib/rc-proc.sh
+%{_datadir}/pcp/lib/rc-proc.sh.minimal
+%{_datadir}/pcp/lib/unlockpmns
+
+%dir %attr(0775,pcp,pcp) %{_logsdir}
 %attr(0775,pcp,pcp) %{_logsdir}/pmcd
 %attr(0775,pcp,pcp) %{_logsdir}/pmlogger
 %attr(0775,pcp,pcp) %{_logsdir}/pmie
-%attr(0775,pcp,pcp) %{_logsdir}/pmwebd
 %attr(0775,pcp,pcp) %{_logsdir}/pmproxy
 %{_localstatedir}/lib/pcp/pmns
 %{_initddir}/pcp
 %{_initddir}/pmcd
 %{_initddir}/pmlogger
 %{_initddir}/pmie
-%{_initddir}/pmmgr
-%{_initddir}/pmwebd
 %{_initddir}/pmproxy
+%if !%{disable_systemd}
+%{_unitdir}/pmcd.service
+%{_unitdir}/pmlogger.service
+%{_unitdir}/pmie.service
+%{_unitdir}/pmproxy.service
+%endif
 %{_mandir}/man5/*
 %config(noreplace) %{_sysconfdir}/sasl2/pmcd.conf
 %config(noreplace) %{_sysconfdir}/cron.d/pcp-pmlogger
 %config(noreplace) %{_sysconfdir}/cron.d/pcp-pmie
 %config %{_sysconfdir}/bash_completion.d/pcp
 %config %{_sysconfdir}/pcp.env
-%{_sysconfdir}/pcp.sh
-%{_sysconfdir}/pcp
+%config %{_sysconfdir}/pcp.sh
+%dir %{_confdir}/pmcd
 %config(noreplace) %{_confdir}/pmcd/pmcd.conf
 %config(noreplace) %{_confdir}/pmcd/pmcd.options
 %config(noreplace) %{_confdir}/pmcd/rc.local
-%config(noreplace) %{_confdir}/pmmgr/pmmgr.options
-%config(noreplace) %{_confdir}/pmwebd/pmwebd.options
+%dir %{_confdir}/pmproxy
 %config(noreplace) %{_confdir}/pmproxy/pmproxy.options
 %dir %attr(0775,pcp,pcp) %{_confdir}/pmie
 %attr(0664,pcp,pcp) %config(noreplace) %{_confdir}/pmie/control
 %dir %attr(0775,pcp,pcp) %{_confdir}/pmlogger
 %attr(0664,pcp,pcp) %config(noreplace) %{_confdir}/pmlogger/control
-%{_localstatedir}/lib/pcp/config/*
 
-%if 0%{?rhel} == 0 || 0%{?rhel} > 5 
+%dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmda
+%{_localstatedir}/lib/pcp/config/pmafm
+%{_localstatedir}/lib/pcp/config/pmieconf
+%{_localstatedir}/lib/pcp/config/pmlogconf
+%{_localstatedir}/lib/pcp/config/pmlogrewrite
+
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
 %{tapsetdir}/pmcd.stp
 %else				# rhel5
 %ifarch ppc ppc64
@@ -605,7 +867,7 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %{_libdir}/libpcp_trace.so.2
 %{_libdir}/libpcp_import.so.1
 
-%files libs-devel
+%files libs-devel -f devel.list
 %defattr(-,root,root)
 
 %{_libdir}/libpcp.so
@@ -618,8 +880,6 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %{_libdir}/libpcp_trace.so
 %{_libdir}/libpcp_import.so
 %{_includedir}/pcp/*.h
-%{_mandir}/man3/*.3.gz
-%{_datadir}/pcp/demos
 %{_datadir}/pcp/examples
 
 # PMDAs that ship src and are not for production use
@@ -632,6 +892,40 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %files testsuite
 %defattr(-,pcpqa,pcpqa)
 %{_testsdir}
+
+%if !%{disable_microhttpd}
+%files webapi
+%defattr(-,root,root)
+%{_initddir}/pmwebd
+%if !%{disable_systemd}
+%{_unitdir}/pmwebd.service
+%endif
+%{_libexecdir}/pcp/bin/pmwebd
+%attr(0775,pcp,pcp) %{_logsdir}/pmwebd
+%{_confdir}/pmwebd
+%config(noreplace) %{_confdir}/pmwebd/pmwebd.options
+%dir %{_datadir}/pcp/webapps
+%{_mandir}/man1/pmwebd.1.gz
+%{_mandir}/man3/PMWEBAPI.3.gz
+%endif
+
+%if !%{disable_microhttpd}
+%files webjs
+%defattr(-,root,root)
+%{_datadir}/pcp/webapps/*
+%endif
+
+%files manager
+%defattr(-,root,root)
+%{_initddir}/pmmgr
+%if !%{disable_systemd}
+%{_unitdir}/pmmgr.service
+%endif
+%{_libexecdir}/pcp/bin/pmmgr
+%attr(0775,pcp,pcp) %{_logsdir}/pmmgr
+%{_confdir}/pmmgr
+%config(noreplace) %{_confdir}/pmmgr/pmmgr.options
+%{_mandir}/man1/pmmgr.1.gz
 
 %files import-sar2pcp
 %defattr(-,root,root)
@@ -652,6 +946,13 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %defattr(-,root,root)
 %{_bindir}/collectl2pcp
 %{_mandir}/man1/collectl2pcp.1.gz
+
+%if !%{disable_papi}
+%files pmda-papi
+%defattr(-,root,root)
+%{_pmdasdir}/papi
+%{_mandir}/man1/pmdapapi.1.gz
+%endif
 
 %if !%{disable_infiniband}
 %files pmda-infiniband
@@ -676,7 +977,50 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %files -n python-pcp -f python-pcp.list.rpm
 %defattr(-,root,root)
 
+%if !%{disable_qt}
+%files -n pcp-gui -f pcp-gui.list
+%defattr(-,root,root,-)
+
+%{_confdir}/pmsnap
+%config(noreplace) %{_confdir}/pmsnap/control
+%{_localstatedir}/lib/pcp/config/pmsnap
+%{_localstatedir}/lib/pcp/config/pmchart
+%{_localstatedir}/lib/pcp/config/pmafm/pcp-gui
+%{_datadir}/applications/pmchart.desktop
+%endif
+
+%files -n pcp-doc -f pcp-doc.list
+%defattr(-,root,root,-)
+
 %changelog
+* Mon Nov 24 2014 Nathan Scott <nathans@redhat.com> - 3.9.10-8
+- Respin with QA archive missing from last patch (BZ 1161515)
+
+* Mon Nov 24 2014 Nathan Scott <nathans@redhat.com> - 3.9.10-7
+- Tackle bugs and test failures found by QE (BZ 1161515)
+- Resolve pcp web packaging issues, regression (BZ 1163560)
+
+* Fri Oct 17 2014 Frank Ch. Eigler <fche@redhat.com> - 3.9.10-6
+- Fix BZ1152503 (pcp rebuild - qmake workaround)
+- Fix BZ1152535 (systemd daemon-reload)
+
+* Thu Oct 16 2014 Nathan Scott <nathans@redhat.com> - 3.9.10-5
+- Fix script locations for systemd services (BZ 1147400)
+
+* Fri Sep 05 2014 Frank Ch. Eigler <fche@redhat.com> - 3.9.10-4
+- Add pcpfans add-ons.
+- Correct webapi subrpm license tag 
+
+* Fri Sep 05 2014 Lukas Berk <lberk@redhat.com> - 3.9.10-2
+- Add condition for disable_papi on arch and rhel version
+
+* Fri Sep 05 2014 Nathan Scott <nathans@redhat.com> - 3.9.10-1
+- Convert PCP init scripts to systemd services (BZ 1044682)
+- Improve hinv device mapper metric instances (BZ 1109539)
+- Fix pmcollect dev instance domain handling (BZ 1097095)
+- Remove bogus pmlogger_daily cron messages (BZ 1125700)
+- Update to latest PCP sources (BZ 1107734).
+
 * Wed Feb 26 2014 Nathan Scott <nathans@redhat.com> - 3.8.10-8
 - Update pmmgr to pcp 3.9.0+ level (BZ 1067547)
 
