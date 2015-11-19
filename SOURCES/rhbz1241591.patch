@@ -1,0 +1,119 @@
+diff -Naurp pcp-3.10.6.orig/qa/GNUmakefile pcp-3.10.6/qa/GNUmakefile
+--- pcp-3.10.6.orig/qa/GNUmakefile	2015-07-22 10:07:48.000000000 +1000
++++ pcp-3.10.6/qa/GNUmakefile	2015-08-24 17:21:04.393904471 +1000
+@@ -63,8 +63,7 @@ ifeq "$(HAVE_PYTHON)" "true"
+ COMMON += common.python 
+ endif
+ 
+-OTHERS = GNUmakefile.install group qa_hosts.master README \
+-	 valgrind-suppress sanity.coverage
++OTHERS = group qa_hosts.master README valgrind-suppress sanity.coverage
+ 
+ DOTOUTFILES = $(shell [ -f qa_outfiles ] && cat qa_outfiles || ls -1 | grep '^[0-9]' | grep -v '^[0-9][0-9][0-9]$$' | grep -v '^[0-9][0-9][0-9][0-9]$$' | egrep -v '^[0-9][0-9][0-9]*\.(full|out\.bad|notrun|work)' | tee qa_outfiles)
+ 
+diff -Naurp pcp-3.10.6.orig/src/pmdas/linux/proc_partitions.c pcp-3.10.6/src/pmdas/linux/proc_partitions.c
+--- pcp-3.10.6.orig/src/pmdas/linux/proc_partitions.c	2015-07-01 16:51:04.000000000 +1000
++++ pcp-3.10.6/src/pmdas/linux/proc_partitions.c	2015-08-24 17:21:04.391904471 +1000
+@@ -610,17 +610,17 @@ proc_partitions_fetch(pmdaMetric *mdesc,
+ 	case 38: /* disk.dev.read_bytes */
+ 	    if (p == NULL)
+ 		return PM_ERR_INST;
+-	    atom->ull = p->rd_sectors / 2;
++	    atom->ul = p->rd_sectors / 2;
+ 	    break;
+ 	case 39: /* disk.dev.write_bytes */
+ 	    if (p == NULL)
+ 		return PM_ERR_INST;
+-	    atom->ull = p->wr_sectors / 2;
++	    atom->ul = p->wr_sectors / 2;
+ 	    break;
+ 	case 40: /* disk.dev.total_bytes */
+ 	    if (p == NULL)
+ 		return PM_ERR_INST;
+-	    atom->ull = (p->rd_sectors + p->wr_sectors) / 2;
++	    atom->ul = (p->rd_sectors + p->wr_sectors) / 2;
+ 	    break;
+ 	case 46: /* disk.dev.avactive ... already msec from /proc/diskstats */
+ 	    if (p == NULL)
+@@ -690,13 +690,13 @@ proc_partitions_fetch(pmdaMetric *mdesc,
+ 		    atom->ull += p->rd_sectors + p->wr_sectors;
+ 		    break;
+ 		case 41: /* disk.all.read_bytes */
+-		    atom->ull += p->rd_sectors / 2;
++		    atom->ul += p->rd_sectors / 2;
+ 		    break;
+ 		case 42: /* disk.all.write_bytes */
+-		    atom->ull += p->wr_sectors / 2;
++		    atom->ul += p->wr_sectors / 2;
+ 		    break;
+ 		case 43: /* disk.all.total_bytes */
+-		    atom->ull += (p->rd_sectors + p->wr_sectors) / 2;
++		    atom->ul += (p->rd_sectors + p->wr_sectors) / 2;
+ 		    break;
+ 		case 44: /* disk.all.avactive ... already msec from /proc/diskstats */
+ 		    atom->ull += p->io_ticks;
+@@ -777,13 +777,13 @@ proc_partitions_fetch(pmdaMetric *mdesc,
+                 if (_pm_have_kernel_2_6_partition_stats)
+                     return PM_ERR_APPVERSION; /* no avactive for partition in 2.6 */
+                 else
+-                    atom->ull = p->io_ticks;
++                    atom->ul = p->io_ticks;
+                 break;
+             case 12: /* disk.partitions.aveq */
+                 if (_pm_have_kernel_2_6_partition_stats)
+                     return PM_ERR_APPVERSION; /* no aveq for partition in 2.6 */
+                 else
+-                    atom->ull = p->aveq;
++                    atom->ul = p->aveq;
+                 break;
+             case 13: /* disk.partitions.read_rawactive */
+                 if (_pm_have_kernel_2_6_partition_stats)
+@@ -831,13 +831,13 @@ proc_partitions_fetch(pmdaMetric *mdesc,
+ 	    atom->ull = p->rd_sectors + p->wr_sectors;
+ 	    break;
+ 	case 6: /* disk.dm.read_bytes */
+-	    atom->ull = p->rd_sectors / 2;
++	    atom->ul = p->rd_sectors / 2;
+ 	    break;
+ 	case 7: /* disk.dm.write_bytes */
+-	    atom->ull = p->wr_sectors / 2;
++	    atom->ul = p->wr_sectors / 2;
+ 	    break;
+ 	case 8: /* disk.dm.total_bytes */
+-	    atom->ull = (p->rd_sectors + p->wr_sectors) / 2;
++	    atom->ul = (p->rd_sectors + p->wr_sectors) / 2;
+ 	    break;
+ 	case 9: /* disk.dm.read_merge */
+ 	    _pm_assign_ulong(atom, p->rd_merges);
+@@ -846,10 +846,10 @@ proc_partitions_fetch(pmdaMetric *mdesc,
+ 	    _pm_assign_ulong(atom, p->wr_merges);
+ 	    break;
+ 	case 11: /* disk.dm.avactive */
+-	    atom->ull = p->io_ticks;
++	    atom->ul = p->io_ticks;
+ 	    break;
+ 	case 12: /* disk.dm.aveq */
+-	    atom->ull = p->aveq;
++	    atom->ul = p->aveq;
+ 	    break;
+ 	case 13: /* hinv.map.dmname */
+ 	    atom->cp = p->dmname;
+diff -Naurp pcp-3.10.6.orig/src/pmdas/postfix/pmdapostfix.pl pcp-3.10.6/src/pmdas/postfix/pmdapostfix.pl
+--- pcp-3.10.6.orig/src/pmdas/postfix/pmdapostfix.pl	2015-06-26 11:11:58.000000000 +1000
++++ pcp-3.10.6/src/pmdas/postfix/pmdapostfix.pl	2015-08-24 17:21:04.392904471 +1000
+@@ -234,13 +234,13 @@ if (defined($ENV{'PMDA_POSTFIX_REFRESH'}
+ 
+ foreach my $file ( @logfiles ) {
+     if ( -r $file ) {
+-	$logfile = $file;
++	$logfile = $file unless ( -d $file );
+     }
+ }
+ if (defined($ENV{'PMDA_POSTFIX_LOG'})) { $logfile = $ENV{'PMDA_POSTFIX_LOG'}; } 
+ unless(defined($logfile))
+ {
+-    pmda->log("Fatal: No Postfix log file found in: @logfiles");
++    $pmda->log("Fatal: No Postfix log file found in: @logfiles");
+     die 'No Postfix log file found';
+ }
+ if (!$setup) { $pmda->log("logfile: $logfile"); }
