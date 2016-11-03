@@ -1,26 +1,29 @@
 Summary: System-level performance monitoring and performance management
 Name: pcp
-Version: 3.10.6
-%global buildversion 2
+Version: 3.11.3
+%global buildversion 4
 
 Release: %{buildversion}%{?dist}
 License: GPLv2+ and LGPLv2.1+ and CC-BY
 URL: http://www.pcp.io
 Group: Applications/System
-Source0: pcp-%{version}.src.tar.gz
-Source1: pcp-webjs.src.tar.gz
+# https://bintray.com/artifact/download/pcp/source/pcp-%{version}.src.tar.gz
+Source0: %{name}-%{version}.src.tar.gz
+# https://bintray.com/artifact/download/netflixoss/downloads/vector.tar.gz
+Source1: vector-1.1.0.tar.gz
+# https://github.com/performancecopilot/pcp-webjs/archive/3.11.2.tar.gz
+Source2: pcp-webjs-3.11.2.tar.gz
 
-# drop intervals from pmlogconf files
-Patch0: rhbz1243809.patch
-# fixes targetting QE failures
-Patch1: rhbz1241591.patch
+# selinux improvements in pmdaproc ttyname access
+Patch0: rhbz1336211.patch
+# filesys metrics with persistent device mapper names
+Patch1: rhbz1349932.patch
+# remove multi-archive log label timezone assertions
+Patch2: rhbz1351223.patch
+# Update pcp-pmda-ds389log defaults to use dirsrv user instead of nobody
+Patch3: rhbz1357607.patch
 
-# Compat check for distros that already have single install pmda's
-%if 0%{?fedora} > 22 || 0%{?rhel} > 7
-%global with_compat 0
-%else
-%global with_compat 1
-%endif
+%global disable_snmp 0
 
 # There are no papi/libpfm devel packages for s390 nor for some rhels, disable
 %ifarch s390 s390x
@@ -112,10 +115,13 @@ Patch1: rhbz1241591.patch
 Conflicts: librapi
 
 BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
+# https://fedoraproject.org/wiki/Packaging:C_and_C%2B%2B
+BuildRequires: gcc gcc-c++
 BuildRequires: procps autoconf bison flex
 BuildRequires: nss-devel
 BuildRequires: rpm-devel
 BuildRequires: avahi-devel
+BuildRequires: zlib-devel
 %if !%{disable_python2}
 %if 0%{?default_python} != 3
 BuildRequires: python%{?default_python}-devel
@@ -144,7 +150,7 @@ BuildRequires: cairo-devel
 %if !%{disable_sdt}
 BuildRequires: systemtap-sdt-devel
 %endif
-BuildRequires: perl(ExtUtils::MakeMaker)
+BuildRequires: perl-devel perl(ExtUtils::MakeMaker)
 BuildRequires: initscripts man
 %if !%{disable_systemd}
 BuildRequires: systemd-devel
@@ -166,9 +172,9 @@ Requires: python-pcp = %{version}-%{release}
 Obsoletes: pcp-gui-debuginfo
 Obsoletes: pcp-pmda-nvidia
 
-%if %{with_compat}
-Requires: pcp-compat
-%endif
+# Obsoletes for distros that already have single install pmda's with compat package
+Obsoletes: pcp-compat
+
 Requires: pcp-libs = %{version}-%{release}
 Obsoletes: pcp-gui-debuginfo
 
@@ -224,6 +230,22 @@ Obsoletes: pcp-gui-debuginfo
 %global _with_json --with-pmdajson=yes
 %endif
 
+%if %{disable_snmp}
+%global _with_snmp --with-pmdasnmp=no
+%else
+%global _with_snmp --with-pmdasnmp=yes
+%endif
+
+%global pmda_remove() %{expand:
+if [ "%1" -eq 0 ]
+then
+    if [ -f "%{_confdir}/pmcd/pmcd.conf" ] && [ -f "%{_pmdasdir}/%2/domain.h" ]
+    then
+	(cd %{_pmdasdir}/%2/ && ./Remove >/dev/null 2>&1)
+    fi
+fi
+}
+
 %description
 Performance Co-Pilot (PCP) provides a framework and services to support
 system-level performance monitoring and performance management. 
@@ -266,13 +288,28 @@ Performance Co-Pilot (PCP) run-time libraries
 %package libs-devel
 License: GPLv2+ and LGPLv2.1+
 Group: Development/Libraries
-Summary: Performance Co-Pilot (PCP) development headers and documentation
+Summary: Performance Co-Pilot (PCP) development headers
+URL: http://www.pcp.io
+#Requires: pcp = %{version}-%{release}
+#Requires: pcp-libs = %{version}-%{release}
+
+%description libs-devel
+Performance Co-Pilot (PCP) headers, for development
+
+#
+# pcp-devel
+#
+%package devel
+License: GPLv2+ and LGPLv2.1+
+Group: Development/Libraries
+Summary: Performance Co-Pilot (PCP) development tools and documentation
 URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release}
 Requires: pcp-libs = %{version}-%{release}
+Requires: pcp-libs-devel = %{version}-%{release}
 
-%description libs-devel
-Performance Co-Pilot (PCP) headers, documentation and tools for development.
+%description devel
+Performance Co-Pilot (PCP) documentation and tools for development.
 
 #
 # pcp-testsuite
@@ -285,6 +322,7 @@ URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release}
 Requires: pcp-libs = %{version}-%{release}
 Requires: pcp-libs-devel = %{version}-%{release}
+Requires: pcp-devel = %{version}-%{release}
 Obsoletes: pcp-gui-testsuite
 
 %description testsuite
@@ -470,6 +508,7 @@ URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
 Requires: perl-PCP-LogImport = %{version}-%{release}
 Requires: sysstat
+Requires: perl(XML::TokeParser)
 
 %description import-sar2pcp
 Performance Co-Pilot (PCP) front-end tools for importing sar data
@@ -520,6 +559,20 @@ Requires: perl-PCP-LogImport = %{version}-%{release}
 %description import-ganglia2pcp
 Performance Co-Pilot (PCP) front-end tools for importing ganglia data
 into standard PCP archive logs for replay with any PCP monitoring tool.
+
+#
+# pcp-export-zabbix-agent
+#
+%package export-zabbix-agent
+License: GPLv2+
+Group: Applications/System
+Summary: Module for exporting PCP metrics to Zabbix agent
+URL: http://www.pcp.io
+Requires: pcp-libs = %{version}-%{release}
+
+%description export-zabbix-agent
+Performance Co-Pilot (PCP) module for exporting metrics from PCP to
+Zabbix via the Zabbix agent - see zbxpcp(3) for further details.
 
 %if !%{disable_python2} || !%{disable_python3}
 #
@@ -618,6 +671,7 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for ActiveMQ
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(LWP::UserAgent)
 
 %description pmda-activemq
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -663,6 +717,7 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for 389 Directory Servers
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl-LDAP
 
 %description pmda-ds389
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -678,6 +733,7 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for 389 Directory Server Loggers
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl-Date-Manip
 
 %description pmda-ds389log
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -693,6 +749,8 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for Elasticsearch
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(LWP::UserAgent)
+BuildRequires: perl(LWP::UserAgent)
 
 %description pmda-elasticsearch
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -799,6 +857,8 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for MySQL
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(DBI) perl(DBD::mysql)
+BuildRequires: perl(DBI) perl(DBD::mysql)
 
 %description pmda-mysql
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -858,6 +918,8 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for the Nginx Webserver
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(LWP::UserAgent)
+BuildRequires: perl(LWP::UserAgent)
 
 %description pmda-nginx
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -878,6 +940,23 @@ Requires: perl-PCP-PMDA = %{version}-%{release}
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics for NFS Clients.
 #end pcp-pmda-nfsclient
+
+#
+# pcp-pmda-oracle
+#
+%package pmda-oracle
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics for the Oracle database
+URL: http://www.pcp.io
+Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(DBI)
+BuildRequires: perl(DBI)
+
+%description pmda-oracle
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+collecting metrics about the Oracle database.
+#end pcp-pmda-oracle
 
 #
 # pcp-pmda-pdns
@@ -905,12 +984,15 @@ URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
 %if 0%{?fedora} > 16 || 0%{?rhel} > 5
 Requires: postfix-perl-scripts
+BuildRequires: postfix-perl-scripts
 %endif
 %if 0%{?rhel} <= 5
 Requires: postfix
+BuildRequires: postfix
 %endif
 %if "%{_vendor}" == "suse"
 Requires: postfix-doc
+BuildRequires: postfix-doc
 %endif
 
 %description pmda-postfix
@@ -927,6 +1009,8 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for PostgreSQL
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+Requires: perl(DBI) perl(DBD::Pg)
+BuildRequires: perl(DBI) perl(DBD::Pg)
 
 %description pmda-postgresql
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -964,6 +1048,22 @@ collecting metrics about Samba.
 #end pcp-pmda-samba
 
 #
+# pcp-pmda-slurm
+#
+%package pmda-slurm
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics for NFS Clients
+URL: http://www.pcp.io
+Requires: perl-PCP-PMDA = %{version}-%{release}
+
+%description pmda-slurm
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+collecting metrics from the SLURM Workload Manager.
+#end pcp-pmda-slurm
+
+%if !%{disable_snmp}
+#
 # pcp-pmda-snmp
 #
 %package pmda-snmp
@@ -972,11 +1072,16 @@ Group: Applications/System
 Summary: Performance Co-Pilot (PCP) metrics for Simple Network Management Protocol
 URL: http://www.pcp.io
 Requires: perl-PCP-PMDA = %{version}-%{release}
+# There are no perl-Net-SNMP packages in rhel, disable unless non-rhel or epel5
+%if 0%{?rhel} == 0 || 0%{?rhel} < 6
+Requires: perl(Net::SNMP)
+%endif
 
 %description pmda-snmp
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics about SNMP.
 #end pcp-pmda-snmp
+%endif
 
 #
 # pcp-pmda-vmware
@@ -1078,6 +1183,24 @@ This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics about the Unbound DNS Resolver.
 # end pcp-pmda-unbound
 
+#
+# pcp-pmda-mic
+#
+%package pmda-mic
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics for Intel MIC cards
+URL: http://www.pcp.io
+%if !%{disable_python3}
+Requires: python3-pcp
+%else
+Requires: python-pcp
+%endif
+%description pmda-mic
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+collecting metrics about Intel MIC cards.
+# end pcp-pmda-mic
+
 %endif # !%{disable_python2} || !%{disable_python3}
 
 %if !%{disable_json}
@@ -1091,12 +1214,12 @@ Summary: Performance Co-Pilot (PCP) metrics for JSON data
 URL: http://www.pcp.io
 %if !%{disable_python3}
 Requires: python3-pcp
-Requires: python3-jsonpointer
-Requires: python3-six
+Requires: python3-jsonpointer python3-six
+BuildRequires: python3-jsonpointer python3-six
 %else
 Requires: python-pcp
-Requires: python-jsonpointer
-Requires: python-six
+Requires: python-jsonpointer python-six
+BuildRequires: python-jsonpointer python-six
 %endif
 %description pmda-json
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
@@ -1369,41 +1492,6 @@ collecting metrics about web server logs.
 # end pcp-pmda-weblog
 # end C pmdas
 
-#
-# pcp-compat
-#
-%if %{with_compat}
-%package compat
-License: GPLv2+
-Group: Applications/System
-Summary: Performance Co-Pilot (PCP) compat package for existing systems
-URL: http://www.pcp.io
-Requires: pcp-pmda-activemq pcp-pmda-bonding pcp-pmda-dbping pcp-pmda-ds389 pcp-pmda-ds389log
-Requires: pcp-pmda-elasticsearch pcp-pmda-gpfs pcp-pmda-gpsd pcp-pmda-kvm pcp-pmda-lustre
-Requires: pcp-pmda-memcache pcp-pmda-mysql pcp-pmda-named pcp-pmda-netfilter pcp-pmda-news
-Requires: pcp-pmda-nginx pcp-pmda-nfsclient pcp-pmda-pdns pcp-pmda-postfix pcp-pmda-postgresql
-Requires: pcp-pmda-dm pcp-pmda-apache
-Requires: pcp-pmda-bash pcp-pmda-cisco pcp-pmda-gfs2 pcp-pmda-lmsensors pcp-pmda-mailq pcp-pmda-mounts
-Requires: pcp-pmda-nvidia-gpu pcp-pmda-roomtemp pcp-pmda-sendmail pcp-pmda-shping pcp-pmda-logger
-Requires: pcp-pmda-lustrecomm
-%if !%{disable_python2} || !%{disable_python3}
-Requires: pcp-pmda-gluster pcp-pmda-zswap pcp-pmda-unbound
-Requires: pcp-system-tools pcp-export-pcp2graphite
-%endif
-%if !%{disable_json}
-Requires: pcp-pmda-json
-%endif
-%if !%{disable_rpm}
-Requires: pcp-pmda-rpm
-%endif
-Requires: pcp-pmda-summary pcp-pmda-trace pcp-pmda-weblog
-Requires: pcp-doc
-%description compat
-This package contains the PCP compatibility dependencies for existing PCP
-installations.  This is not a package that should be depended on, and will
-be removed in future releases.
-%endif #compat
-
 # pcp-collector metapackage
 %package collector
 License: GPLv2+
@@ -1413,14 +1501,17 @@ URL: http://www.pcp.io
 Requires: pcp-pmda-activemq pcp-pmda-bonding pcp-pmda-dbping pcp-pmda-ds389 pcp-pmda-ds389log
 Requires: pcp-pmda-elasticsearch pcp-pmda-gpfs pcp-pmda-gpsd pcp-pmda-kvm pcp-pmda-lustre
 Requires: pcp-pmda-memcache pcp-pmda-mysql pcp-pmda-named pcp-pmda-netfilter pcp-pmda-news
-Requires: pcp-pmda-nginx pcp-pmda-nfsclient pcp-pmda-pdns pcp-pmda-postfix pcp-pmda-postgresql
-Requires: pcp-pmda-samba pcp-pmda-snmp pcp-pmda-vmware pcp-pmda-zimbra
+Requires: pcp-pmda-nginx pcp-pmda-nfsclient pcp-pmda-pdns pcp-pmda-postfix pcp-pmda-postgresql pcp-pmda-oracle
+Requires: pcp-pmda-samba pcp-pmda-slurm pcp-pmda-vmware pcp-pmda-zimbra
 Requires: pcp-pmda-dm pcp-pmda-apache
 Requires: pcp-pmda-bash pcp-pmda-cisco pcp-pmda-gfs2 pcp-pmda-lmsensors pcp-pmda-mailq pcp-pmda-mounts
 Requires: pcp-pmda-nvidia-gpu pcp-pmda-roomtemp pcp-pmda-sendmail pcp-pmda-shping
 Requires: pcp-pmda-lustrecomm pcp-pmda-logger
 %if !%{disable_python2} || !%{disable_python3}
-Requires: pcp-pmda-gluster pcp-pmda-zswap pcp-pmda-unbound
+Requires: pcp-pmda-gluster pcp-pmda-zswap pcp-pmda-unbound pcp-pmda-mic
+%endif
+%if !%{disable_snmp}
+Requires: pcp-pmda-snmp
 %endif
 %if !%{disable_json}
 Requires: pcp-pmda-json
@@ -1466,6 +1557,11 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Python bindings and documentation
 URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release} pcp-libs = %{version}-%{release}
+%if 0%{?rhel} == 5
+Requires: python%{default_python}
+%else
+Requires: python
+%endif
 
 %description -n python-pcp
 This python PCP module contains the language bindings for
@@ -1483,6 +1579,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Python3 bindings and documentation
 URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release} pcp-libs = %{version}-%{release}
+Requires: python3
 
 %description -n python3-pcp
 This python PCP module contains the language bindings for
@@ -1558,9 +1655,12 @@ PCP utilities and daemons, and the PCP graphical tools.
 
 %prep
 %setup -q
-%setup -q -T -D -a 1
+%setup -q -T -D -a 1 -c -n pcp-%{version}/vector
+%setup -q -T -D -a 2
 %patch0 -p1
 %patch1 -p1
+%patch2 -p1
+%patch3 -p1
 
 %clean
 rm -Rf $RPM_BUILD_ROOT
@@ -1569,7 +1669,7 @@ rm -Rf $RPM_BUILD_ROOT
 %if !%{disable_python2} && 0%{?default_python} != 3
 export PYTHON=python%{?default_python}
 %endif
-%configure %{?_with_initd} %{?_with_doc} %{?_with_ib} %{?_with_papi} %{?_with_perfevent} %{?_with_json}
+%configure %{?_with_initd} %{?_with_doc} %{?_with_ib} %{?_with_papi} %{?_with_perfevent} %{?_with_json} %{?_with_snmp}
 make %{?_smp_mflags} default_pcp
 
 %install
@@ -1585,8 +1685,9 @@ rm -f $RPM_BUILD_ROOT/%{_libdir}/*.a
 # remove sheet2pcp until BZ 830923 and BZ 754678 are resolved.
 rm -f $RPM_BUILD_ROOT/%{_bindir}/sheet2pcp $RPM_BUILD_ROOT/%{_mandir}/man1/sheet2pcp.1*
 
-# remove configsz.h as this is not multilib friendly.
+# remove {config,platform}sz.h as these are not multilib friendly.
 rm -f $RPM_BUILD_ROOT/%{_includedir}/pcp/configsz.h
+rm -f $RPM_BUILD_ROOT/%{_includedir}/pcp/platformsz.h
 
 %if %{disable_microhttpd}
 rm -fr $RPM_BUILD_ROOT/%{_confdir}/pmwebd
@@ -1594,8 +1695,12 @@ rm -fr $RPM_BUILD_ROOT/%{_initddir}/pmwebd
 rm -fr $RPM_BUILD_ROOT/%{_unitdir}/pmwebd.service
 rm -f $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin/pmwebd
 %endif
+# prefer latest released Netflix version over pcp-webjs copy.
+rm -fr pcp-webjs/vector
+sed -i -e 's/vector [0-9]\.[0-9]*\.[0-9]*/vector/g' pcp-webjs/index.html
 mv pcp-webjs/* $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps
 rmdir pcp-webjs
+mv vector $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps
 
 %if %{disable_infiniband}
 # remove pmdainfiniband on platforms lacking IB devel packages.
@@ -1646,11 +1751,13 @@ ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
   grep -E -v '^news' |\
   grep -E -v '^nfsclient' |\
   grep -E -v '^nginx' |\
+  grep -E -v '^oracle' |\
   grep -E -v '^pdns' |\
   grep -E -v '^postfix' |\
   grep -E -v '^postgresql' |\
   grep -E -v '^rsyslog' |\
   grep -E -v '^samba' |\
+  grep -E -v '^slurm' |\
   grep -E -v '^snmp' |\
   grep -E -v '^vmware' |\
   grep -E -v '^zimbra' |\
@@ -1673,6 +1780,7 @@ ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
   grep -E -v '^weblog' |\
   grep -E -v '^rpm' |\
   grep -E -v '^json' |\
+  grep -E -v '^mic' |\
   grep -E -v '^gluster' |\
   grep -E -v '^zswap' |\
   grep -E -v '^unbound' |\
@@ -1680,8 +1788,9 @@ ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
 
 # all base pcp package files except those split out into sub packages
 ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
-  grep -E -v 'pmiostat|pmcollectl|pmatop|pcp2graphite' |\
-  sed -e 's#^#'%{_bindir}'\/#' >base_bin.list
+  grep -E -v 'pmiostat|pmcollectl|pmatop|pmrep|pcp2graphite|zabbix|zbxpcp' |\
+  grep -E -v 'pmdbg|pmclient|pmerr|genpmda' |\
+sed -e 's#^#'%{_bindir}'\/#' >base_bin.list
 #
 # Separate the pcp-system-tools package files.
 #
@@ -1689,7 +1798,7 @@ ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
 # pcp(1) sub-command variants so must also be in pcp-system-tools.
 %if !%{disable_python2} || !%{disable_python3}
 ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
-  grep -E 'pmiostat|pmcollectl|pmatop' |\
+  grep -E 'pmiostat|pmcollectl|pmatop|pmrep' |\
   sed -e 's#^#'%{_bindir}'\/#' >pcp_system_tools.list
 ls -1 $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin |\
   grep -E 'atop|collectl|dmcache|free|iostat|numastat|verify|uptime|shping' |\
@@ -1725,6 +1834,9 @@ ls -1 $RPM_BUILD_ROOT/%{_mandir}/man3 |\
 sed -e 's#^#'%{_mandir}'\/man3\/#' | grep -v '3pm' >>pcp-doc.list
 ls -1 $RPM_BUILD_ROOT/%{_datadir}/pcp/demos |\
 sed -e 's#^#'%{_datadir}'\/pcp\/demos\/#' | grep -E -v tutorials >> devel.list
+ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
+grep -E 'pmdbg|pmclient|pmerr|genpmda' |\
+sed -e 's#^#'%{_bindir}'\/#' >>devel.list
 
 %pre testsuite
 test -d %{_testsdir} || mkdir -p -m 755 %{_testsdir}
@@ -1762,7 +1874,7 @@ save_configs_script()
         [ "$_dir" = "$_new" ] && continue
         if [ -d "$_dir" ]
         then
-            ( cd "$_dir" ; find . -type f -print ) | sed -e 's/^\.\///' \
+            ( cd "$_dir" ; find . -maxdepth 1 -type f ) | sed -e 's/^\.\///' \
             | while read _file
             do
                 [ "$_file" = "control" ] && continue
@@ -1790,7 +1902,7 @@ done
 for daemon in pmcd pmproxy
 do
     save_configs_script >> "$PCP_LOG_DIR/configs.sh" "$PCP_SYSCONF_DIR/$daemon"\
-        "$PCP_CONFIG_DIR/$daemon" /etc/$daemon /etc/sysconfig/$daemon
+        "$PCP_CONFIG_DIR/$daemon" /etc/$daemon
 done
 exit 0
 
@@ -1819,6 +1931,184 @@ then
     /sbin/chkconfig --del pmmgr >/dev/null 2>&1
 %endif
 fi
+
+%if !%{disable_rpm}
+%preun pmda-rpm
+%{pmda_remove "$1" "rpm"}
+%endif #preun pmda-rpm
+
+%if !%{disable_papi}
+%preun pmda-papi
+%{pmda_remove "$1" "papi"}
+%endif #preun pmda-papi
+
+%if !%{disable_systemd}
+%preun pmda-systemd
+%{pmda_remove "$1" "systemd"}
+%endif #preun pmda-systemd
+
+%if !%{disable_infiniband}
+%preun pmda-infiniband
+%{pmda_remove "$1" "infiniband"}
+%endif #preun pmda-infiniband
+
+%if !%{disable_perfevent}
+%preun pmda-perfevent
+%{pmda_remove "$1" "perfevent"}
+%endif #preun pmda-perfevent
+
+%if !%{disable_json}
+%preun pmda-json
+%{pmda_remove "$1" "json"}
+%endif #preun pmda-json
+
+%preun pmda-nginx
+%{pmda_remove "$1" "nginx"}
+
+%preun pmda-oracle
+%{pmda_remove "$1" "oracle"}
+
+%preun pmda-postgresql
+%{pmda_remove "$1" "postgresql"}
+
+%preun pmda-postfix
+%{pmda_remove "$1" "postfix"}
+
+%preun pmda-elasticsearch
+%{pmda_remove "$1" "elasticsearch"}
+
+%if !%{disable_snmp}
+%preun pmda-snmp
+%{pmda_remove "$1" "snmp"}
+%endif
+
+%preun pmda-mysql
+%{pmda_remove "$1" "mysql"}
+
+%preun pmda-activemq
+%{pmda_remove "$1" "activemq"}
+
+%preun pmda-bonding
+%{pmda_remove "$1" "bonding"}
+
+%preun pmda-dbping
+%{pmda_remove "$1" "dbping"}
+
+%preun pmda-ds389
+%{pmda_remove "$1" "ds389"}
+
+%preun pmda-ds389log
+%{pmda_remove "$1" "ds389log"}
+
+%preun pmda-gpfs
+%{pmda_remove "$1" "gpfs"}
+
+%preun pmda-gpsd
+%{pmda_remove "$1" "gpsd"}
+
+%preun pmda-kvm
+%{pmda_remove "$1" "kvm"}
+
+%preun pmda-lustre
+%{pmda_remove "$1" "lustre"}
+
+%preun pmda-lustrecomm
+%{pmda_remove "$1" "lustrecomm"}
+
+%preun pmda-memcache
+%{pmda_remove "$1" "memcache"}
+
+%preun pmda-named
+%{pmda_remove "$1" "named"}
+
+%preun pmda-netfilter
+%{pmda_remove "$1" "netfilter"}
+
+%preun pmda-news
+%{pmda_remove "$1" "news"}
+
+%preun pmda-nfsclient
+%{pmda_remove "$1" "nfsclient"}
+
+%preun pmda-pdns
+%{pmda_remove "$1" "pdns"}
+
+%preun pmda-rsyslog
+%{pmda_remove "$1" "rsyslog"}
+
+%preun pmda-samba
+%{pmda_remove "$1" "samba"}
+
+%preun pmda-vmware
+%{pmda_remove "$1" "vmware"}
+
+%preun pmda-zimbra
+%{pmda_remove "$1" "zimbra"}
+
+%preun pmda-dm
+%{pmda_remove "$1" "dm"}
+
+%if !%{disable_python2} || !%{disable_python3}
+%preun pmda-gluster
+%{pmda_remove "$1" "gluster"}
+
+%preun pmda-zswap
+%{pmda_remove "$1" "zswap"}
+
+%preun pmda-unbound
+%{pmda_remove "$1" "unbound"}
+
+%preun pmda-mic
+%{pmda_remove "$1" "mic"}
+%endif # !%{disable_python[2,3]}
+
+%preun pmda-apache
+%{pmda_remove "$1" "apache"}
+
+%preun pmda-bash
+%{pmda_remove "$1" "bash"}
+
+%preun pmda-cifs
+%{pmda_remove "$1" "cifs"}
+
+%preun pmda-cisco
+%{pmda_remove "$1" "cisco"}
+
+%preun pmda-gfs2
+%{pmda_remove "$1" "gfs2"}
+
+%preun pmda-lmsensors
+%{pmda_remove "$1" "lmsensors"}
+
+%preun pmda-logger
+%{pmda_remove "$1" "logger"}
+
+%preun pmda-mailq
+%{pmda_remove "$1" "mailq"}
+
+%preun pmda-mounts
+%{pmda_remove "$1" "mounts"}
+
+%preun pmda-nvidia-gpu
+%{pmda_remove "$1" "nvidia"}
+
+%preun pmda-roomtemp
+%{pmda_remove "$1" "roomtemp"}
+
+%preun pmda-sendmail
+%{pmda_remove "$1" "sendmail"}
+
+%preun pmda-shping
+%{pmda_remove "$1" "shping"}
+
+%preun pmda-summary
+%{pmda_remove "$1" "summary"}
+
+%preun pmda-trace
+%{pmda_remove "$1" "trace"}
+
+%preun pmda-weblog
+%{pmda_remove "$1" "weblog"}
 
 %preun
 if [ "$1" -eq 0 ]
@@ -1951,7 +2241,7 @@ cd
 # C source files that rpmlint complains about. These are not devel files,
 # but rather they are (slightly obscure) PMDA config files.
 #
-%doc CHANGELOG COPYING INSTALL README VERSION.pcp pcp.lsm
+%doc CHANGELOG COPYING INSTALL.md README.md VERSION.pcp pcp.lsm
 
 %dir %{_confdir}
 %dir %{_pmdasdir}
@@ -1968,6 +2258,7 @@ cd
 %{_datadir}/pcp/lib/bashproc.sh
 %{_datadir}/pcp/lib/lockpmns
 %{_datadir}/pcp/lib/pmdaproc.sh
+%{_datadir}/pcp/lib/utilproc.sh
 %{_datadir}/pcp/lib/rc-proc.sh
 %{_datadir}/pcp/lib/rc-proc.sh.minimal
 %{_datadir}/pcp/lib/unlockpmns
@@ -1992,9 +2283,10 @@ cd
 %config(noreplace) %{_sysconfdir}/sasl2/pmcd.conf
 %config(noreplace) %{_sysconfdir}/cron.d/pcp-pmlogger
 %config(noreplace) %{_sysconfdir}/cron.d/pcp-pmie
-%config %{_sysconfdir}/bash_completion.d/pcp
+%config(noreplace) %{_sysconfdir}/sysconfig/pmlogger
+%config(noreplace) %{_sysconfdir}/sysconfig/pmproxy
+%config(noreplace) %{_sysconfdir}/sysconfig/pmcd
 %config %{_sysconfdir}/pcp.env
-%config %{_sysconfdir}/pcp.sh
 %dir %{_confdir}/pmcd
 %config(noreplace) %{_confdir}/pmcd/pmcd.conf
 %config(noreplace) %{_confdir}/pmcd/pmcd.options
@@ -2002,9 +2294,14 @@ cd
 %dir %{_confdir}/pmproxy
 %config(noreplace) %{_confdir}/pmproxy/pmproxy.options
 %dir %{_confdir}/pmie
+%dir %{_confdir}/pmie/control.d
 %config(noreplace) %{_confdir}/pmie/control
+%config(noreplace) %{_confdir}/pmie/control.d/local
 %dir %{_confdir}/pmlogger
+%dir %{_confdir}/pmlogger/control.d
 %config(noreplace) %{_confdir}/pmlogger/control
+%config(noreplace) %{_confdir}/pmlogger/control.d/local
+%dir %attr(0775,pcp,pcp) %{_confdir}/nssdb
 
 %{_localstatedir}/lib/pcp/config/pmafm
 %dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmie
@@ -2016,13 +2313,11 @@ cd
 %{_localstatedir}/lib/pcp/config/pmlogrewrite
 %dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmda
 
+%{_datadir}/bash-completion/completions/pcp
+%{_datadir}/zsh/site-functions/_pcp
+
 %if !%{disable_sdt}
 %{tapsetdir}/pmcd.stp
-%endif
-
-%if %{with_compat}
-%files compat
-#empty
 %endif
 
 %files monitor
@@ -2036,6 +2331,8 @@ cd
 %{_includedir}/pcp/builddefs
 %{_includedir}/pcp/buildrules
 %config %{_sysconfdir}/pcp.conf
+%dir %{_localstatedir}/lib/pcp/config/derived
+%config %{_localstatedir}/lib/pcp/config/derived/*
 
 %files libs
 %{_libdir}/libpcp.so.3
@@ -2045,7 +2342,7 @@ cd
 %{_libdir}/libpcp_trace.so.2
 %{_libdir}/libpcp_import.so.1
 
-%files libs-devel -f devel.list
+%files libs-devel
 %{_libdir}/libpcp.so
 %{_libdir}/libpcp_gui.so
 %{_libdir}/libpcp_mmv.so
@@ -2053,6 +2350,8 @@ cd
 %{_libdir}/libpcp_trace.so
 %{_libdir}/libpcp_import.so
 %{_includedir}/pcp/*.h
+
+%files devel -f devel.list
 %{_datadir}/pcp/examples
 
 # PMDAs that ship src and are not for production use
@@ -2088,6 +2387,7 @@ cd
 %{_datadir}/pcp/webapps/*.png
 %{_datadir}/pcp/webapps/*.ico
 %{_datadir}/pcp/webapps/*.html
+%{_datadir}/pcp/webapps/*.txt
 %{_datadir}/pcp/webapps/blinkenlights
 
 %files webapp-grafana
@@ -2168,142 +2468,156 @@ cd
 %files pmda-gpfs
 %{_pmdasdir}/gpfs
 
-%files pmda-gpsd 
-%{_pmdasdir}/gpsd 
+%files pmda-gpsd
+%{_pmdasdir}/gpsd
 
-%files pmda-kvm 
-%{_pmdasdir}/kvm 
+%files pmda-kvm
+%{_pmdasdir}/kvm
 
-%files pmda-lustre 
+%files pmda-lustre
 %{_pmdasdir}/lustre
 
 %files pmda-lustrecomm
 %{_pmdasdir}/lustrecomm
 
-%files pmda-memcache 
-%{_pmdasdir}/memcache 
+%files pmda-memcache
+%{_pmdasdir}/memcache
 
-%files pmda-mysql 
-%{_pmdasdir}/mysql 
+%files pmda-mysql
+%{_pmdasdir}/mysql
 
-%files pmda-named 
-%{_pmdasdir}/named 
+%files pmda-named
+%{_pmdasdir}/named
 
-%files pmda-netfilter 
-%{_pmdasdir}/netfilter 
+%files pmda-netfilter
+%{_pmdasdir}/netfilter
 
-%files pmda-news 
-%{_pmdasdir}/news 
+%files pmda-news
+%{_pmdasdir}/news
 
-%files pmda-nginx 
-%{_pmdasdir}/nginx 
+%files pmda-nginx
+%{_pmdasdir}/nginx
 
-%files pmda-nfsclient 
-%{_pmdasdir}/nfsclient 
+%files pmda-nfsclient
+%{_pmdasdir}/nfsclient
 
-%files pmda-pdns 
-%{_pmdasdir}/pdns 
+%files pmda-oracle
+%{_pmdasdir}/oracle
 
-%files pmda-postfix 
-%{_pmdasdir}/postfix 
+%files pmda-pdns
+%{_pmdasdir}/pdns
 
-%files pmda-postgresql 
-%{_pmdasdir}/postgresql 
+%files pmda-postfix
+%{_pmdasdir}/postfix
 
-%files pmda-rsyslog 
-%{_pmdasdir}/rsyslog 
+%files pmda-postgresql
+%{_pmdasdir}/postgresql
+
+%files pmda-rsyslog
+%{_pmdasdir}/rsyslog
 
 %files pmda-samba 
 %{_pmdasdir}/samba 
 
-%files pmda-snmp 
-%{_pmdasdir}/snmp 
+%if !%{disable_snmp}
+%files pmda-snmp
+%{_pmdasdir}/snmp
+%endif
 
-%files pmda-vmware 
-%{_pmdasdir}/vmware 
+%files pmda-slurm
+%{_pmdasdir}/slurm
 
-%files pmda-zimbra 
-%{_pmdasdir}/zimbra 
+%files pmda-vmware
+%{_pmdasdir}/vmware
 
-%files pmda-dm 
-%{_pmdasdir}/dm 
+%files pmda-zimbra
+%{_pmdasdir}/zimbra
+
+%files pmda-dm
+%{_pmdasdir}/dm
 
 %if !%{disable_python2} || !%{disable_python3}
-%files pmda-gluster 
-%{_pmdasdir}/gluster 
+%files pmda-gluster
+%{_pmdasdir}/gluster
 
-%files pmda-zswap 
-%{_pmdasdir}/zswap 
+%files pmda-zswap
+%{_pmdasdir}/zswap
 
-%files pmda-unbound 
-%{_pmdasdir}/unbound 
+%files pmda-unbound
+%{_pmdasdir}/unbound
+
+%files pmda-mic
+%{_pmdasdir}/mic
 
 %files export-pcp2graphite
 %{_bindir}/pcp2graphite
 %endif # !%{disable_python2} || !%{disable_python3}
+
+%files export-zabbix-agent
+%{_libdir}/zabbix
 
 %if !%{disable_json}
 %files pmda-json
 %{_pmdasdir}/json
 %endif
 
-%files pmda-apache 
-%{_pmdasdir}/apache 
+%files pmda-apache
+%{_pmdasdir}/apache
 
-%files pmda-bash 
-%{_pmdasdir}/bash 
+%files pmda-bash
+%{_pmdasdir}/bash
 
-%files pmda-cifs 
-%{_pmdasdir}/cifs 
+%files pmda-cifs
+%{_pmdasdir}/cifs
 
-%files pmda-cisco 
-%{_pmdasdir}/cisco 
+%files pmda-cisco
+%{_pmdasdir}/cisco
 
-%files pmda-gfs2 
-%{_pmdasdir}/gfs2 
+%files pmda-gfs2
+%{_pmdasdir}/gfs2
 
-%files pmda-lmsensors 
-%{_pmdasdir}/lmsensors 
+%files pmda-lmsensors
+%{_pmdasdir}/lmsensors
 
-%files pmda-logger 
-%{_pmdasdir}/logger 
+%files pmda-logger
+%{_pmdasdir}/logger
 
-%files pmda-mailq 
-%{_pmdasdir}/mailq 
+%files pmda-mailq
+%{_pmdasdir}/mailq
 
-%files pmda-mounts 
-%{_pmdasdir}/mounts 
+%files pmda-mounts
+%{_pmdasdir}/mounts
 
-%files pmda-nvidia-gpu 
+%files pmda-nvidia-gpu
 %{_pmdasdir}/nvidia
 
-%files pmda-roomtemp 
-%{_pmdasdir}/roomtemp 
+%files pmda-roomtemp
+%{_pmdasdir}/roomtemp
 
 %if !%{disable_rpm}
-%files pmda-rpm 
-%{_pmdasdir}/rpm 
+%files pmda-rpm
+%{_pmdasdir}/rpm
 %endif
 
-%files pmda-sendmail 
-%{_pmdasdir}/sendmail 
+%files pmda-sendmail
+%{_pmdasdir}/sendmail
 
-%files pmda-shping 
-%{_pmdasdir}/shping 
+%files pmda-shping
+%{_pmdasdir}/shping
 
-%files pmda-summary 
-%{_pmdasdir}/summary 
+%files pmda-summary
+%{_pmdasdir}/summary
 
 %if !%{disable_systemd}
-%files pmda-systemd 
-%{_pmdasdir}/systemd 
+%files pmda-systemd
+%{_pmdasdir}/systemd
 %endif
 
-%files pmda-trace 
-%{_pmdasdir}/trace 
+%files pmda-trace
+%{_pmdasdir}/trace
 
-%files pmda-weblog 
-%{_pmdasdir}/weblog 
+%files pmda-weblog
+%{_pmdasdir}/weblog
 
 %files -n perl-PCP-PMDA -f perl-pcp-pmda.list
 
@@ -2336,9 +2650,45 @@ cd
 
 %if !%{disable_python2} || !%{disable_python3}
 %files -n pcp-system-tools -f pcp_system_tools.list
+%dir %{_confdir}/pmrep
+%config(noreplace) %{_confdir}/pmrep/pmrep.conf
 %endif
 
 %changelog
+* Fri Aug 26 2016 Lukas Berk <lberk@redhat.com> - 3.11.3-4
+- pcp-pmda-ds389log uses dirsrv user instead of nobody
+
+* Fri Aug 05 2016 Nathan Scott <nathans@redhat.com> - 3.11.3-3
+- Install the missing /etc/pcp/nssdb directory (BZ 1360206)
+- pcp-pmda-ds389 requires perl-LDAP dependency (BZ 1357605)
+- Switch pcp-pmda-ds389log to the dirsrv user (BZ 1357607)
+- pcp-pmda-ds389log requires perl-Date-Manip (BZ 1354055)
+- Remove multi-archive loglabel timezone check (BZ 1351223)
+
+* Thu Jul 07 2016 Nathan Scott <nathans@redhat.com> - 3.11.3-2
+- Export filesys metrics with persistent DM naming (BZ 1349932)
+
+* Fri Jun 17 2016 Nathan Scott <nathans@redhat.com> - 3.11.3-1
+- Latest upstream PCP, dropping all earlier patches (BZ 1284307)
+- Minimal package dependencies for PMAPI applications (BZ 1298993)
+- Resolve perl Net:SNMP pmdasnmp dependency problem (BZ 1332624)
+- Improve time taken to detect pmcd startup failure (BZ 1336210)
+- Fix cron service stopping disabled pmie/pmlogger (BZ 1336792)
+- Fix instance domain handling in derived metrics (BZ 1337212)
+- Include latest Oracle database PMDA enhancements (BZ 1340430)
+- Workaround valgrind failure for pmmgr test case (BZ 1343319)
+
+* Mon May 02 2016 Nathan Scott <nathans@redhat.com> - 3.11.2-1
+- Improve PMAPI python clients signal handling (BZ 1238550)
+- Fix issues in postfix PMDA search for mail log (BZ 1252308)
+- Fix local_sock() souble free error in perl API (BZ 1258860)
+- Fix sigsegv in pcp-uptime(1) --archive option (BZ 1262721)
+- Update to current stable PCP version (BZ 1284307)
+- Fix pcp-compat dependency drawing in many packages (BZ 1293466)
+- Support for per-processor softnet kernel metrics (BZ 1316085)
+- Fix GFS2 PMDA Install script PMNS parsing error (BZ 1320591)
+- Report Docker version 1.10+ container information (BZ 1327737)
+
 * Mon Aug 24 2015 Nathan Scott <nathans@redhat.com> - 3.10.6-2
 - Fixes targetting several QE reported test failures (BZ 1241591)
 - Remove tool-specific interval settings for pmlogconf (BZ 1243809)
