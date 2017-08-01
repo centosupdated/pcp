@@ -1,0 +1,444 @@
+diff -Naurp pcp-3.11.8-orig/configure pcp-3.11.8/configure
+--- pcp-3.11.8-orig/configure	2017-02-14 07:37:52.000000000 +1100
++++ pcp-3.11.8/configure	2017-04-21 10:51:36.986013923 +1000
+@@ -703,6 +703,7 @@ fmt_pid
+ rdynamic_flag
+ pcp_selinux_dir
+ enable_selinux
++SEINFO
+ enable_manager
+ enable_webapi
+ HAVE_CAIRO
+@@ -11084,16 +11085,63 @@ rm -f core conftest.err conftest.$ac_obj
+ fi
+ 
+ 
++for ac_prog in seinfo
++do
++  # Extract the first word of "$ac_prog", so it can be a program name with args.
++set dummy $ac_prog; ac_word=$2
++{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
++$as_echo_n "checking for $ac_word... " >&6; }
++if ${ac_cv_prog_SEINFO+:} false; then :
++  $as_echo_n "(cached) " >&6
++else
++  if test -n "$SEINFO"; then
++  ac_cv_prog_SEINFO="$SEINFO" # Let the user override the test.
++else
++as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
++for as_dir in $PATH
++do
++  IFS=$as_save_IFS
++  test -z "$as_dir" && as_dir=.
++    for ac_exec_ext in '' $ac_executable_extensions; do
++  if as_fn_executable_p "$as_dir/$ac_word$ac_exec_ext"; then
++    ac_cv_prog_SEINFO="$ac_prog"
++    $as_echo "$as_me:${as_lineno-$LINENO}: found $as_dir/$ac_word$ac_exec_ext" >&5
++    break 2
++  fi
++done
++  done
++IFS=$as_save_IFS
++
++fi
++fi
++SEINFO=$ac_cv_prog_SEINFO
++if test -n "$SEINFO"; then
++  { $as_echo "$as_me:${as_lineno-$LINENO}: result: $SEINFO" >&5
++$as_echo "$SEINFO" >&6; }
++else
++  { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
++$as_echo "no" >&6; }
++fi
++
++
++  test -n "$SEINFO" && break
++done
++
++
+ enable_selinux=false
+ if test "x$do_selinux" != "xno"; then :
+ 
+-    if test -f /usr/share/selinux/devel/Makefile
++for makefile in /usr/share/selinux/devel/Makefile
++do
++#    if test -f /usr/share/selinux/devel/Makefile -a "x$SEINFO" != "x"
++    if test -f "$makefile" -a "x$SEINFO" != "x"
+     then
+ 	enable_selinux=true
+     else
+ 	{ $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+ $as_echo "no" >&6; }
+     fi
++done
+ 
+ fi
+ 
+diff -Naurp pcp-3.11.8-orig/configure.ac pcp-3.11.8/configure.ac
+--- pcp-3.11.8-orig/configure.ac	2017-02-14 07:37:52.000000000 +1100
++++ pcp-3.11.8/configure.ac	2017-04-21 10:51:36.986013923 +1000
+@@ -1849,14 +1849,19 @@ AS_IF([test "x$do_manager" != "xno"], [
+ ])
+ AC_SUBST(enable_manager)
+ 
++AC_CHECK_PROGS(SEINFO, seinfo)
++AC_SUBST(SEINFO)
+ enable_selinux=false
+ AS_IF([test "x$do_selinux" != "xno"], [
+-    if test -f /usr/share/selinux/devel/Makefile
++for makefile in /usr/share/selinux/devel/Makefile
++do
++    if test -f "$makefile" -a "x$SEINFO" != "x"
+     then
+ 	enable_selinux=true
+     else
+ 	AC_MSG_RESULT(no)
+     fi
++done
+ ])
+ AC_SUBST(enable_selinux)
+ AC_SUBST(pcp_selinux_dir)
+diff -Naurp pcp-3.11.8-orig/qa/917 pcp-3.11.8/qa/917
+--- pcp-3.11.8-orig/qa/917	2017-02-16 08:57:57.000000000 +1100
++++ pcp-3.11.8/qa/917	2017-04-21 11:00:54.404877472 +1000
+@@ -17,10 +17,15 @@ policy_name="pcpupstream"
+ policy_file="$PCP_VAR_DIR/selinux/$policy_name.pp"
+ which sedismod >/dev/null 2>&1 || _notrun "sedismod tool not installed (module disassembly)"
+ which semodule >/dev/null 2>&1 || _notrun "semodule tool not installed"
++which seinfo >/dev/null 2>&1 || _notrun "seinfo tool not installed"
+ [ -f "$policy_file" ] || _notrun "upstream policy package not installed"
+ 
+ container_runtime_t=`seinfo -t | grep "container_runtime_t$"`
+ nsfs_t=`seinfo -t | grep 'nsfs_t$'`
++docker_var_lib_t=`seinfo -t | grep "docker_var_lib_t$"`
++svirt_lxc_net_t=`seinfo -t | grep "svirt_lxc_net_t$"`
++systemd_systemctl_exec_t=`seinfo -t | grep "systemd_systemctl_exec_t$"`
++systemd_systemctl_unit_file_t=`seinfo -t | grep "systemd_systemctl_unit_file_t$"`
+ 
+ _filter_semodule()
+ {
+@@ -39,11 +44,24 @@ _filter_outfile()
+ {
+     awk -v container_t="$container_runtime_t" \
+ 	-v nsfs_t="$nsfs_t" \
++	-v docker_var_lib_t="$docker_var_lib_t" \
++	-v svirt_lxc_net_t="$svirt_lxc_net_t" \
++	-v class_status="$class_status" \
++	-v systemd_systemctl_exec_t="$systemd_systemctl_exec_t" \
++	-v systemd_systemctl_unit_file_t="$systemd_systemctl_unit_file_t" \
+     '{
+     	if (container_t == "" && /container_runtime_t/)
+ 	   !/container_runtime_t/ ;
+ 	else if (nsfs_t == "" && /nsfs_t/)
+ 	   !/nsfs_t/ ;
++    	if (docker_var_lib_t == "" && /docker_var_lib_t/)
++	   !/docker_var_lib_t/ ;
++    	else if (svirt_lxc_net_t == "" && /svirt_lxc_net_t/)
++	   !/svirt_lxc_net_t/ ;
++    	else if (systemd_systemctl_exec_t == "" && /systemd_systemctl_exec_t/)
++	   !/systemd_systemctl_exec_t/ ;
++    	else if (systemd_systemctl_unit_file_t == "" && /systemd_systemctl_unit_file_t/)
++	   !/systemd_systemctl_unit_file_t/ ;
+ 	else
+ 	   print;
+     }' > $seq.out
+diff -Naurp pcp-3.11.8-orig/qa/917.out.in pcp-3.11.8/qa/917.out.in
+--- pcp-3.11.8-orig/qa/917.out.in	2017-02-16 08:57:57.000000000 +1100
++++ pcp-3.11.8/qa/917.out.in	2017-04-21 11:01:41.981353982 +1000
+@@ -11,8 +11,6 @@ decl 1:
+   allow [init_t] [pcp_var_lib_t] : [file] { append create execute execute_no_trans getattr ioctl open read write };
+   allow [init_t] [pcp_var_lib_t] : [lnk_file] { read };
+   allow [init_t] [tmp_t] : [file] { open };
+-  allow [pcp_pmcd_t] [docker_var_lib_t] : [dir] { search };
+-  allow [pcp_pmcd_t] [container_runtime_t] : [unix_stream_socket] { connectto };
+   allow [pcp_pmcd_t] [svirt_sandbox_file_t] : [dir] { open read search };
+   allow [pcp_pmcd_t] [svirt_lxc_net_t] : [dir] { open read search };
+   allow [pcp_pmcd_t] [sysctl_net_t] : [dir] { search };
+@@ -21,7 +19,10 @@ decl 1:
+   allow [pcp_pmcd_t] [debugfs_t] : [dir] { read };
+   allow [pcp_pmcd_t] [debugfs_t] : [file] { getattr ioctl open read };
+   allow [pcp_pmcd_t] [pcp_pmie_exec_t] : [file] { execute execute_no_trans open read };
+-  allow [pcp_pmcd_t] self : [capability] { net_admin };
++  allow [pcp_pmcd_t] self : [capability] { sys_ptrace net_admin };
++  allow [pcp_pmcd_t] [initctl_t] : [fifo_file] { getattr };
++  allow [pcp_pmcd_t] [proc_kcore_t] : [file] { getattr };
++  allow [pcp_pmcd_t] self : [cap_userns] { sys_ptrace };
+   allow [pcp_pmcd_t] self : [capability] { sys_chroot };
+   allow [pcp_pmcd_t] [nsfs_t] : [file] { open read };
+   allow [pcp_pmcd_t] [pcp_log_t] : [fifo_file] { getattr read open };
+@@ -29,9 +30,14 @@ decl 1:
+   allow [pcp_pmlogger_t] self : [capability] { kill };
+   allow [pcp_pmlogger_t] [init_t] : [system] { status };
+   allow [pcp_pmlogger_t] self : [capability] { sys_ptrace };
++  allow [pcp_pmlogger_t] [unconfined_t] : [process] { signal };
+   allow [pcp_pmie_t] [hostname_exec_t] : [file] { execute execute_no_trans getattr open read };
+   allow [pcp_pmie_t] self : [capability] { kill net_admin chown };
++  allow [pcp_pmie_t] [init_t] : [unix_stream_socket] { connectto };
++  allow [pcp_pmie_t] [initrc_var_run_t] : [file] { lock open read };
+   allow [pcp_pmie_t] [init_t] : [system] { status };
++  allow [pcp_pmie_t] [systemd_unit_file_t] : [file] { getattr };
++  allow [pcp_pmie_t] [systemd_systemctl_exec_t] : [file] { execute execute_no_trans open read };
+   allow [pcp_pmcd_t] [configfs_t] : [dir] { open read search };
+   allow [pcp_pmcd_t] [configfs_t] : [file] { getattr open read };
+   allow [pcp_pmcd_t] [configfs_t] : [lnk_file] { read getattr };
+@@ -41,4 +47,6 @@ decl 1:
+   allow [pcp_pmcd_t] [modules_object_t] : [dir] { search };
+   allow [pcp_pmcd_t] [modules_object_t] : [file] { getattr open read };
+   allow [pcp_pmcd_t] [saslauthd_t] : [unix_stream_socket] { connectto };
++  allow [pcp_pmproxy_t] self : [capability] { net_admin };
++  allow [pcp_pmproxy_t] [sysctl_net_t] : [file] { getattr open read };
+ 
+diff -Naurp pcp-3.11.8-orig/src/selinux/GNUlocaldefs pcp-3.11.8/src/selinux/GNUlocaldefs
+--- pcp-3.11.8-orig/src/selinux/GNUlocaldefs	2017-02-15 10:47:24.000000000 +1100
++++ pcp-3.11.8/src/selinux/GNUlocaldefs	2017-04-21 11:00:54.404877472 +1000
+@@ -1,9 +1,41 @@
+ ifneq "$(shell seinfo -t | grep 'container_runtime_t$$' | sed -e 's/^[ \t]*//')" ""
+ PCP_CONTAINER_RUNTIME_T="type container_runtime_t\;"
+ PCP_CONTAINER_RUNTIME_RULE="allow pcp_pmcd_t container_runtime_t:unix_stream_socket connectto\;"
++else
++PCP_CONTAINER_RUNTIME_RULE=""
++PCP_CONTAINER_RUNTIME_T=""
+ endif
+ 
+ ifneq "$(shell seinfo -t | grep 'nsfs_t$$' | sed -e 's/^[ \t]*//')" ""
+ PCP_NSFS_T="type nsfs_t\; \# filesys.used"
+ PCP_NSFS_RULE="allow pcp_pmcd_t nsfs_t:file { read open }\;"
+ endif
++
++ifneq "$(shell seinfo -t | grep 'docker_var_lib_t$$' | sed -e 's/^[ \t]*//')" ""
++PCP_DOCKER_VAR_LIB_T="type docker_var_lib_t\;"
++PCP_DOCKER_VAR_LIB_RULE="allow pcp_pmcd_t docker_var_lib_t:dir search\;"
++else
++PCP_DOCKER_VAR_LIB_T=""
++PCP_DOCKER_VAR_LIB_RULE=""
++endif
++
++ifneq "$(shell seinfo -t | grep 'svirt_lxc_net_t$$' | sed -e 's/^[ \t]*//')" ""
++PCP_SVIRT_LXC_NET_T="type svirt_lxc_net_t\;"
++PCP_SVIRT_LXC_NET_RULE="allow pcp_pmcd_t svirt_lxc_net_t:dir { open read search }\;"
++endif
++
++ifneq "$(shell seinfo -x --class=system | grep 'status')" ""
++PCP_CLASS_STATUS="class system status\;"
++PCP_PMLOGGER_SYSTEM_STATUS_RULE="allow pcp_pmlogger_t init_t:system status\;"
++PCP_PMIE_SYSTEM_STATUS_RULE="allow pcp_pmie_t init_t:system status\;"
++endif
++
++ifneq "$(shell seinfo -t | grep 'systemd_unit_file_t$$' | sed -e 's/^[ \t]*//')" ""
++PCP_SYSTEMCTL_UNIT_FILE_T="type systemd_unit_file_t\;"
++PCP_SYSTEMCTL_UNIT_FILE_RULE="allow pcp_pmie_t systemd_unit_file_t:file getattr\;"
++endif
++
++ifneq "$(shell seinfo -t | grep 'systemd_systemctl_exec_t$$' | sed -e 's/^[ \t]*//')" ""
++PCP_SYSTEMCTL_EXEC_T="type systemd_systemctl_exec_t\;"
++PCP_SYSTEMCTL_EXEC_RULE="allow pcp_pmie_t systemd_systemctl_exec_t:file { execute execute_no_trans open read }\;"
++endif
+\ No newline at end of file
+diff -Naurp pcp-3.11.8-orig/src/selinux/GNUmakefile pcp-3.11.8/src/selinux/GNUmakefile
+--- pcp-3.11.8-orig/src/selinux/GNUmakefile	2017-02-15 10:47:24.000000000 +1100
++++ pcp-3.11.8/src/selinux/GNUmakefile	2017-04-21 11:00:54.404877472 +1000
+@@ -14,10 +14,15 @@
+ 
+ TOPDIR = ../..
+ include $(TOPDIR)/src/include/builddefs
++ifeq "$(ENABLE_SELINUX)" "true"
+ -include ./GNUlocaldefs
++endif
+ IAM = pcpupstream
+ 
+-LDIRT = $(IAM).cil $(IAM).pp $(IAM).mod $(IAM).te tmp
++LDIRT = $(IAM).cil $(IAM).pp $(IAM).mod $(IAM).te tmp \
++	$(IAM)-docker.cil $(IAM)-docker.pp $(IAM)-docker.mod \
++	$(IAM)-container.cil $(IAM)-container.pp $(IAM)-container.mod
++
+ 
+ default: build-me
+ 
+@@ -32,6 +37,17 @@ $(IAM).te: $(IAM).te.in
+ 		-e 's;@PCP_CONTAINER_RUNTIME_RULE@;'$(PCP_CONTAINER_RUNTIME_RULE)';' \
+ 		-e 's;@PCP_NSFS_T@;'$(PCP_NSFS_T)';' \
+ 		-e 's;@PCP_NSFS_RULE@;'$(PCP_NSFS_RULE)';' \
++		-e 's;@PCP_DOCKER_VAR_LIB_T@;'$(PCP_DOCKER_VAR_LIB_T)';' \
++		-e 's;@PCP_DOCKER_VAR_LIB_RULE@;'$(PCP_DOCKER_VAR_LIB_RULE)';' \
++		-e 's;@PCP_CLASS_STATUS@;'$(PCP_CLASS_STATUS)';' \
++		-e 's;@PCP_PMLOGGER_SYSTEM_STATUS_RULE@;'$(PCP_PMLOGGER_SYSTEM_STATUS_RULE)';' \
++		-e 's;@PCP_PMIE_SYSTEM_STATUS_RULE@;'$(PCP_PMIE_SYSTEM_STATUS_RULE)';' \
++		-e 's;@PCP_SVIRT_LXC_NET_T@;'$(PCP_SVIRT_LXC_NET_T)';' \
++		-e 's;@PCP_SVIRT_LXC_NET_RULE@;'$(PCP_SVIRT_LXC_NET_RULE)';' \
++		-e 's;@PCP_SYSTEMCTL_UNIT_FILE_T@;'$(PCP_SYSTEMCTL_UNIT_FILE_T)';' \
++		-e 's;@PCP_SYSTEMCTL_UNIT_FILE_RULE@;'$(PCP_SYSTEMCTL_UNIT_FILE_RULE)';' \
++		-e 's;@PCP_SYSTEMCTL_EXEC_T@;'$(PCP_SYSTEMCTL_EXEC_T)';' \
++		-e 's;@PCP_SYSTEMCTL_EXEC_RULE@;'$(PCP_SYSTEMCTL_EXEC_RULE)';' \
+ 
+ 	# END
+ 	make -f /usr/share/selinux/devel/Makefile
+@@ -40,6 +56,15 @@ install: default
+ 	$(INSTALL) -m 755 -d $(PCP_SELINUX_DIR)
+ 	$(INSTALL) -m 664 $(IAM).pp $(PCP_SELINUX_DIR)/$(IAM).pp
+ 	$(INSTALL) -m 664 $(IAM).te $(PCP_SELINUX_DIR)/$(IAM).te
++ifneq "$(PCP_DOCKER_VAR_LIB)" ""
++	$(INSTALL) -m 664 $(IAM)-docker.pp $(PCP_SELINUX_DIR)/$(IAM)-docker.pp
++	$(INSTALL) -m 664 $(IAM)-docker.te $(PCP_SELINUX_DIR)/$(IAM)-docker.te
++endif
++ifneq "$(PCP_CONTAINER_RUNTIME_T)" ""
++	$(INSTALL) -m 664 $(IAM)-container.pp $(PCP_SELINUX_DIR)/$(IAM)-container.pp
++	$(INSTALL) -m 664 $(IAM)-container.te $(PCP_SELINUX_DIR)/$(IAM)-container.te
++endif
++
+ else
+ build-me:
+ install:
+diff -Naurp pcp-3.11.8-orig/src/selinux/pcpupstream-container.te pcp-3.11.8/src/selinux/pcpupstream-container.te
+--- pcp-3.11.8-orig/src/selinux/pcpupstream-container.te	1970-01-01 10:00:00.000000000 +1000
++++ pcp-3.11.8/src/selinux/pcpupstream-container.te	2017-04-21 11:00:19.549260992 +1000
+@@ -0,0 +1,9 @@
++module pcpupstream-container 1.0;
++
++require {
++	type container_runtime_t;
++	type pcp_pmcd_t;
++	class unix_stream_socket connectto;
++}
++
++allow pcp_pmcd_t container_runtime_t:unix_stream_socket connectto;
+diff -Naurp pcp-3.11.8-orig/src/selinux/pcpupstream-docker.te pcp-3.11.8/src/selinux/pcpupstream-docker.te
+--- pcp-3.11.8-orig/src/selinux/pcpupstream-docker.te	1970-01-01 10:00:00.000000000 +1000
++++ pcp-3.11.8/src/selinux/pcpupstream-docker.te	2017-04-21 11:00:19.555260927 +1000
+@@ -0,0 +1,9 @@
++module pcpupstream-docker 1.0;
++
++require {
++	type docker_var_lib_t;
++	type pcp_pmcd_t;
++	class dir { search };
++}
++
++allow pcp_pmcd_t docker_var_lib_t:dir search;
+diff -Naurp pcp-3.11.8-orig/src/selinux/pcpupstream.te.in pcp-3.11.8/src/selinux/pcpupstream.te.in
+--- pcp-3.11.8-orig/src/selinux/pcpupstream.te.in	2017-02-15 10:47:24.000000000 +1100
++++ pcp-3.11.8/src/selinux/pcpupstream.te.in	2017-04-21 11:01:41.981353982 +1000
+@@ -1,20 +1,20 @@
+ module pcpupstream 1.0;
+ 
+ require {
+-	@PCP_CONTAINER_RUNTIME_T@
+ 	type pcp_pmcd_t;
+ 	type user_home_t;
+ 	type tmp_t;
+ 	type init_t;
++	type initrc_var_run_t;
+ 	type kmsg_device_t;
+ 	type pcp_pmlogger_t;
+ 	type pcp_var_lib_t;
+ 	type pcp_log_t;
+ 	type pcp_pmie_t;
++	type pcp_pmproxy_t;
+ 	type sysctl_net_t;
+ 	type svirt_sandbox_file_t;
+-	type svirt_lxc_net_t;
+-	type docker_var_lib_t;
++	@PCP_SVIRT_LXC_NET_T@
+ 	type hostname_exec_t;
+ 	type ldconfig_exec_t; # pcp-lio
+ 	type configfs_t; # pcp-lio
+@@ -23,15 +23,19 @@ require {
+ 	type modules_object_t; # pcp-lio
+ 	@PCP_NSFS_T@
+ 	type pcp_pmie_exec_t; # pmdasummary
++	@PCP_SYSTEMCTL_UNIT_FILE_T@
++	@PCP_SYSTEMCTL_EXEC_T@
+ 	type debugfs_t; # pmdalibvirt
++	type unconfined_t; #RHBZ1443632
+ 	class lnk_file { read getattr };
+-	class file { append create execute execute_no_trans getattr ioctl open read write };
++	class file { append create execute execute_no_trans getattr ioctl lock open read write };
+ 	class dir { add_name open read search write getattr };
+ 	class unix_stream_socket connectto;
+ 	class capability { kill sys_ptrace net_admin chown sys_chroot };
+ 	class chr_file { open write };
+ 	class fifo_file { getattr read open }; # qa/455
+-	class system status;
++	class process signal; #RHBZ1443632
++	@PCP_CLASS_STATUS@
+ }
+ 
+ #============= init_t ==============
+@@ -57,13 +61,8 @@ allow init_t tmp_t:file open;
+ 
+ #============= pcp_pmcd_t ==============
+ 
+-#!!!! The file '/run/docker.sock' is mislabeled on your system.  
+-#!!!! Fix with $ restorecon -R -v /run/docker.sock
+-#!!!! This avc can be allowed using the boolean 'daemons_enable_cluster_mode'
+-allow pcp_pmcd_t docker_var_lib_t:dir search;
+-@PCP_CONTAINER_RUNTIME_RULE@
+ allow pcp_pmcd_t svirt_sandbox_file_t:dir { open read search };
+-allow pcp_pmcd_t svirt_lxc_net_t:dir { open read search };
++@PCP_SVIRT_LXC_NET_RULE@
+ allow pcp_pmcd_t sysctl_net_t:dir search;
+ allow pcp_pmcd_t sysctl_net_t:file { getattr open read };
+ allow pcp_pmcd_t user_home_t:file { execute execute_no_trans open read };
+@@ -73,7 +72,8 @@ allow pcp_pmcd_t pcp_pmie_exec_t:file {
+ 
+ 
+ #type=AVC msg=audit(1463754714.313:316): avc:  denied  { net_admin } for  pid=2335 comm="pmcd" capability=12  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability permissive=1
+-allow pcp_pmcd_t self:capability net_admin;
++#type=AVC msg=audit(1491576442.619:1738169): avc:  denied  { sys_ptrace } for  pid=15205 comm="pmdaproc" capability=19  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability permissive=0
++allow pcp_pmcd_t self:capability { net_admin sys_ptrace };
+ 
+ #type=AVC msg=audit(1485899863.032:3024): avc:  denied  { sys_chroot } for  pid=25873 comm="pmdalinux" capability=18  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability
+ allow pcp_pmcd_t self:capability sys_chroot;
+@@ -86,16 +86,38 @@ allow pcp_pmcd_t pcp_log_t:fifo_file { g
+ #============= pcp_pmlogger_t ==============
+ allow pcp_pmlogger_t kmsg_device_t:chr_file { open write };
+ allow pcp_pmlogger_t self:capability kill;
+-allow pcp_pmlogger_t init_t:system status;
++@PCP_PMLOGGER_SYSTEM_STATUS_RULE@
+ 
+ # type=AVC msg=audit(1484681301.380:174695): avc:  denied  { sys_ptrace } for  pid=21962 comm="ps" capability=19  scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:system_r:pcp_pmlogger_t:s0 tclass=capability
+ # src/pmlogger/pmnewlog.sh
+ allow pcp_pmlogger_t self:capability sys_ptrace;
+ 
++## type=AVC msg=audit(04/19/2017 16:57:40.120:11020) : avc:  denied  { signal } for  pid=28414 comm=pmsignal scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process
++
++allow pcp_pmlogger_t unconfined_t:process signal;
++
+ #============= pcp_pmie_t ==============
+ allow pcp_pmie_t hostname_exec_t:file { execute execute_no_trans getattr open read };
+ allow pcp_pmie_t self:capability { chown kill net_admin };
+-allow pcp_pmie_t init_t:system status;
++
++#type=AVC msg=audit(04/05/2017 10:24:45.084:351) : avc: denied { connectto } for pid=8941 comm=systemctl path=/run/systemd/private scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket
++allow pcp_pmie_t init_t:unix_stream_socket connectto;
++
++#type=AVC msg=audit(04/05/2017 10:24:45.081:348) : avc: denied { open } for pid=8939 comm=runlevel path=/run/utmp dev="tmpfs" ino=12392 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:initrc_var_run_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.081:348) : avc: denied { read } for pid=8939 comm=runlevel name=utmp dev="tmpfs" ino=12392 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:initrc_var_run_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.081:349) : avc: denied { lock } for pid=8939 comm=runlevel path=/run/utmp dev="tmpfs" ino=12392 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:initrc_var_run_t:s0 tclass=file
++allow pcp_pmie_t initrc_var_run_t:file { lock open read };
++
++@PCP_PMIE_SYSTEM_STATUS_RULE@
++
++#type=AVC msg=audit(04/05/2017 10:24:45.082:350) : avc: denied { getattr } for pid=8870 comm=pmie path=/usr/lib/systemd/system/pmie.service dev="dm-1" ino=4203 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_unit_file_t:s0 tclass=file
++@PCP_SYSTEMCTL_UNIT_FILE_RULE@
++#type=AVC msg=audit(04/05/2017 09:58:27.740:304) : avc: denied { read } for pid=7073 comm=pmie name=systemctl dev="dm-1" ino=3402 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_systemctl_exec_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 09:58:27.740:303) : avc: denied { execute } for pid=7073 comm=pmie name=systemctl dev="dm-1" ino=3402 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_systemctl_exec_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 09:58:27.742:305) : avc: denied { getattr } for pid=7004 comm=pmie path=/usr/lib/systemd/system/pmie.service dev="dm-1" ino=4203 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_unit_file_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.080:347) : avc: denied { execute_no_trans } for pid=8939 comm=pmie path=/usr/bin/systemctl dev="dm-1" ino=3402 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_systemctl_exec_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.080:347) : avc: denied { open } for pid=8939 comm=pmie path=/usr/bin/systemctl dev="dm-1" ino=3402 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:systemd_systemctl_exec_t:s0 tclass=file
++@PCP_SYSTEMCTL_EXEC_RULE@
+ 
+ #============= pmda-lio ==============
+ allow pcp_pmcd_t configfs_t:dir { open read search };
+@@ -111,3 +133,12 @@ allow pcp_pmcd_t modules_object_t:dir se
+ allow pcp_pmcd_t modules_object_t:file { getattr open read };
+ 
+ allow pcp_pmcd_t saslauthd_t:unix_stream_socket connectto;
++
++#============= pcp_pmproxy_t ==============
++#type=AVC msg=audit(04/05/2017 09:54:13.548:281) : avc: denied { net_admin } for pid=6669 comm=pmproxy capability=net_admin scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:system_r:pcp_pmproxy_t:s0 tclass=capability
++allow pcp_pmproxy_t self:capability net_admin;
++
++#type=AVC msg=audit(04/05/2017 09:54:13.548:281) : avc: denied { read } for pid=6669 comm=pmproxy name=disable_ipv6 dev="proc" ino=9994 scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:object_r:sysctl_net_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.771:356) : avc: denied { open } for pid=9669 comm=pmproxy path=/proc/sys/net/ipv6/conf/all/disable_ipv6 dev="proc" ino=9994 scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:object_r:sysctl_net_t:s0 tclass=file
++#type=AVC msg=audit(04/05/2017 10:24:45.771:357) : avc: denied { getattr } for pid=9669 comm=pmproxy path=/proc/sys/net/ipv6/conf/all/disable_ipv6 dev="proc" ino=9994 scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:object_r:sysctl_net_t:s0 tclass=file
++allow pcp_pmproxy_t sysctl_net_t:file { getattr open read }; 
