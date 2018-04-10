@@ -1,3 +1,5 @@
-bab944a0874b89bd1f29c9a135270848f3683a57 SOURCES/pcp-3.11.8.src.tar.gz
-d0507dcb9e816df1211357b5e3bb525f0f45bdca SOURCES/pcp-webjs-3.11.8.src.tar.gz
-687b20283d4aee6c5494341843cb7ff01c393459 SOURCES/vector-1.1.0.tar.gz
+9d9ad460d7e521106195d039cf7c0c4113617330 SOURCES/pcp-3.12.2.src.tar.gz
+7241116259edb86888e8db16d6b0717279523a22 SOURCES/pcp-webapp-blinkenlights-1.0.0.tar.gz
+9fbce28ae069f9d1fb1408093a1d4303c5d60322 SOURCES/pcp-webapp-grafana-1.9.1-2.tar.gz
+05f083a4cddff47cf25ce50a27c20aaccad0dbcb SOURCES/pcp-webapp-graphite-0.9.10.tar.gz
+efb0b9994ef963af291e21aad8d0d46a3aee2cfc SOURCES/pcp-webapp-vector-1.1.2.tar.gz

@@ -1,29 +1,29 @@
+Name:    pcp
+Version: 3.12.2
+Release: 5%{?dist}
 Summary: System-level performance monitoring and performance management
-Name: pcp
-Version: 3.11.8
-%global buildversion 7
-
-Release: %{buildversion}%{?dist}
 License: GPLv2+ and LGPLv2.1+ and CC-BY
-URL: http://www.pcp.io
-Group: Applications/System
-# https://bintray.com/artifact/download/pcp/source/pcp-%{version}.src.tar.gz
-Source0: %{name}-%{version}.src.tar.gz
-# https://bintray.com/artifact/download/netflixoss/downloads/vector.tar.gz
-Source1: vector-1.1.0.tar.gz
-# https://github.com/performancecopilot/pcp-webjs/archive/3.11.2.tar.gz
-Source2: pcp-webjs-3.11.8.src.tar.gz
+URL:     http://www.pcp.io
+Group:   Applications/System
 
-# Resolve missing dependency on upstream pcp-pmda-nutcracker (disabled)
-Patch0: rhbz1425880.patch
-# Series of SELinux policy and build improvements
-Patch1: rhbz1432086.patch
-# Updates to the perfevent PMDA
-Patch2: rhbz1419490.patch
-# Add pcp-zeroconf sub-package
-Patch3: rhbz1211432.patch
+%global  bintray https://bintray.com/artifact/download
+%global  github https://github.com/performancecopilot
 
-%if 0%{?fedora} || 0%{?rhel}
+Source0: %{bintray}/download/pcp/source/pcp-%{version}.src.tar.gz
+Source1: %{github}/pcp-webapp-vector/archive/1.1.2/pcp-webapp-vector-1.1.2.tar.gz
+Source2: %{github}/pcp-webapp-grafana/archive/1.9.1-2/pcp-webapp-grafana-1.9.1-2.tar.gz
+Source3: %{github}/pcp-webapp-graphite/archive/0.9.10/pcp-webapp-graphite-0.9.10.tar.gz
+Source4: %{github}/pcp-webapp-blinkenlights/archive/1.0.0/pcp-webapp-blinkenlights-1.0.0.tar.gz
+
+Patch0: rhbz1513503.patch
+Patch1: selinux-pmstore.patch
+Patch2: selinux.patch
+Patch3: logmeta.patch
+Patch4: rhbz1488116.patch
+Patch5: rhbz1525864.patch
+Patch6: rhbz1537623.patch
+
+%if 0%{?fedora} || 0%{?rhel} > 5
 %global disable_selinux 0
 %else
 %global disable_selinux 1
@@ -31,8 +31,8 @@ Patch3: rhbz1211432.patch
 
 %global disable_snmp 0
 
-# There are no papi/libpfm devel packages for s390 nor for some rhels, disable
-%ifarch s390 s390x
+# There are no papi/libpfm devel packages for s390, armv7hl nor for some rhels, disable
+%ifarch s390 s390x armv7hl
 %global disable_papi 1
 %global disable_perfevent 1
 %else
@@ -67,6 +67,12 @@ Patch3: rhbz1211432.patch
 %global disable_python3 1
 %endif
 
+%if 0%{?fedora} >= 24 || 0%{?rhel} > 7
+%global perl_interpreter perl-interpreter
+%else
+%global perl_interpreter perl
+%endif
+
 # support for pmdajson
 %if 0%{?rhel} == 0 || 0%{?rhel} > 6
 %if !%{disable_python2} || !%{disable_python3}
@@ -95,6 +101,10 @@ Patch3: rhbz1211432.patch
 # Qt development and runtime environment missing components before el6
 %if 0%{?rhel} == 0 || 0%{?rhel} > 5
 %global disable_qt 0
+# We need qt5 for fedora
+%if 0%{?fedora} != 0
+%global default_qt 5
+%endif
 %else
 %global disable_qt 1
 %endif
@@ -117,6 +127,13 @@ Patch3: rhbz1211432.patch
 %endif
 %endif
 
+# boost c++ library, widely available
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+%global disable_boost 0
+%else
+%global disable_boost 1
+%endif
+
 # rpm producing "noarch" packages
 %if 0%{?rhel} == 0 || 0%{?rhel} > 5
 %global disable_noarch 0
@@ -124,11 +141,18 @@ Patch3: rhbz1211432.patch
 %global disable_noarch 1
 %endif
 
-# pcp-pmda-libvirt for aarch64
-%ifarch aarch64
-%global collector_with_pmda_libvirt 0
+%if 0%{?fedora} >= 24
+%global disable_elasticsearch 0
 %else
-%global collector_with_pmda_libvirt 1
+%global disable_elasticsearch 1
+%endif
+
+# python's xlsxwriter module hasn't been included yet, but hopefully
+# it will be eventually, leaving this as a variable for now.
+%if 0%{?fedora} || 0%{?rhel}
+%global disable_xlsx 1
+%else
+%global disable_xlsx 1
 %endif
 
 # prevent conflicting binary and man page install for pcp(1)
@@ -170,14 +194,25 @@ BuildRequires: cairo-devel
 %if !%{disable_sdt}
 BuildRequires: systemtap-sdt-devel
 %endif
-BuildRequires: perl-devel perl(ExtUtils::MakeMaker)
+%if !%{disable_boost}
+BuildRequires: boost-devel
+%endif
+%if 0%{?rhel} == 0 || 0%{?rhel} > 5
+BuildRequires: perl-devel
+%endif
+BuildRequires: perl(ExtUtils::MakeMaker)
 BuildRequires: initscripts man
 %if !%{disable_systemd}
 BuildRequires: systemd-devel
 %endif
 %if !%{disable_qt}
 BuildRequires: desktop-file-utils
+%if 0%{?default_qt} != 5
 BuildRequires: qt4-devel >= 4.4
+%else
+BuildRequires: qt5-qtbase-devel
+BuildRequires: qt5-qtsvg-devel
+%endif
 %endif
 
 Requires: bash gawk sed grep fileutils findutils initscripts which
@@ -205,6 +240,7 @@ Obsoletes: pcp-gui-debuginfo
 %global _selinuxdir %{_localstatedir}/lib/pcp/selinux
 %global _logconfdir %{_localstatedir}/lib/pcp/config/pmlogconf
 %global _pixmapdir %{_datadir}/pcp-gui/pixmaps
+%global _hicolordir %{_datadir}/icons/hicolor
 %global _booksdir %{_datadir}/doc/pcp-doc
 
 %if 0%{?fedora} >= 20 || 0%{?rhel} >= 8
@@ -218,8 +254,8 @@ Obsoletes: pcp-gui-debuginfo
 %global _with_initd --with-rcdir=%{_initddir}
 %endif
 
-# we never want Infiniband on s390 platforms
-%ifarch s390 s390x
+# we never want Infiniband on s390 and armv7hl platforms
+%ifarch s390 s390x armv7hl
 %global disable_infiniband 1
 %else
 # we never want Infiniband on RHEL5 or earlier
@@ -230,15 +266,17 @@ Obsoletes: pcp-gui-debuginfo
 %endif
 %endif
 
-%if %{disable_infiniband}
-%global _with_ib --with-infiniband=no
+%if !%{disable_infiniband}
+%global _with_ib --with-infiniband=yes
 %endif
 
 %if !%{disable_papi}
 %global _with_papi --with-papi=yes
 %endif
 
-%if !%{disable_perfevent}
+%if %{disable_perfevent}
+%global _with_perfevent --with-perfevent=no
+%else
 %global _with_perfevent --with-perfevent=yes
 %endif
 
@@ -261,7 +299,7 @@ Obsoletes: pcp-gui-debuginfo
 %endif
 
 %global pmda_remove() %{expand:
-if [ "%1" -eq 0 ]
+if [ %1 -eq 0 ]
 then
     if [ -f "%{_confdir}/pmcd/pmcd.conf" ] && [ -f "%{_pmdasdir}/%2/domain.h" ]
     then
@@ -271,33 +309,38 @@ fi
 }
 
 %global selinux_handle_policy() %{expand:
-if [ "%1" -eq 1 ]
+if [ -e /usr/sbin/selinuxenabled ] && /usr/sbin/selinuxenabled
 then
-    PCP_SELINUX_DIR=%{_selinuxdir}
-    if [ -f "$PCP_SELINUX_DIR/%2" ]
+    if [ %1 -ge 1 ]
     then
-	%if 0%{?fedora} >= 24 || 0%{?rhel} > 6
-            (semodule -X 400 -i %{_selinuxdir}/%2)
-	%else
-            (semodule -i %{_selinuxdir}/%2)
-	%endif #distro version check
-    fi
-elif [ "%1" -eq 0 ]
-then
-    if semodule -l | grep %2 >/dev/null 2>&1
+	PCP_SELINUX_DIR=%{_selinuxdir}
+	if [ -f "$PCP_SELINUX_DIR/%2" ]
+	then
+	    if semodule -h | grep -q -- "-X" >/dev/null 2>&1
+	    then
+		(semodule -X 400 -i %{_selinuxdir}/%2)
+	    else
+		(semodule -i %{_selinuxdir}/%2)
+	    fi #semodule -X flag check
+	fi
+    elif [ %1 -eq 0 ]
     then
-	%if 0%{?fedora} >= 24 || 0%{?rhel} > 6
-	    (semodule -X 400 -r %2 >/dev/null)
-	%else
-	    (semodule -r %2 >/dev/null)
-	%endif #distro version check
+	if semodule -l | grep %2 >/dev/null 2>&1
+	then
+	    if semodule -h | grep -q -- "-X" >/dev/null 2>&1
+	    then
+		(semodule -X 400 -r %2 >/dev/null)
+	    else
+		(semodule -r %2 >/dev/null)
+	    fi #semodule -X flag check
+	fi
     fi
-fi
+fi # check for an active selinux install
 }
 
 %description
 Performance Co-Pilot (PCP) provides a framework and services to support
-system-level performance monitoring and performance management. 
+system-level performance monitoring and performance management.
 
 The PCP open source release provides a unifying abstraction for all of
 the interesting performance data in a system, and allows client
@@ -339,8 +382,6 @@ License: GPLv2+ and LGPLv2.1+
 Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) development headers
 URL: http://www.pcp.io
-#Requires: pcp = %{version}-%{release}
-#Requires: pcp-libs = %{version}-%{release}
 
 %description libs-devel
 Performance Co-Pilot (PCP) headers for development.
@@ -418,10 +459,12 @@ HTTP (PMWEBAPI) protocol.
 %package webjs
 License: ASL2.0 and MIT and CC-BY
 Group: Applications/Internet
+Conflicts: pcp-webjs < 3.11.9
 %if !%{disable_noarch}
 BuildArch: noarch
 %endif
-Requires: pcp-webapp-graphite pcp-webapp-grafana pcp-webapp-vector
+Requires: pcp-webapp-vector pcp-webapp-blinkenlights
+Requires: pcp-webapp-graphite pcp-webapp-grafana
 Summary: Performance Co-Pilot (PCP) web applications
 URL: http://www.pcp.io
 
@@ -477,6 +520,19 @@ provides a graphite version that uses the Performance Co-Pilot (PCP)
 as the data repository, and Graphites web interface renders it. The
 Carbon and Whisper subsystems of Graphite are not included nor used.
 
+%package webapp-blinkenlights
+License: ASL2.0
+Group: Applications/Internet
+%if !%{disable_noarch}
+BuildArch: noarch
+%endif
+Summary: Blinking lights web application for Performance Co-Pilot (PCP)
+URL: http://pcp.io
+
+%description webapp-blinkenlights
+Demo web application showing traffic lights that change colour based
+on the periodic evaluation of performance metric expressions.
+
 #
 # perl-PCP-PMDA. This is the PCP agent perl binding.
 #
@@ -486,7 +542,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings and documentation
 URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
-Requires: perl
+Requires: %{perl_interpreter}
 
 %description -n perl-PCP-PMDA
 The PCP::PMDA Perl module contains the language bindings for
@@ -504,6 +560,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for PCP Memory Mapped Values
 URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
+Requires: %{perl_interpreter}
 
 %description -n perl-PCP-MMV
 The PCP::MMV module contains the Perl language bindings for
@@ -522,6 +579,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for importing external data into PCP archives
 URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
+Requires: %{perl_interpreter}
 
 %description -n perl-PCP-LogImport
 The PCP::LogImport module contains the Perl language bindings for
@@ -537,6 +595,7 @@ Group: Development/Libraries
 Summary: Performance Co-Pilot (PCP) Perl bindings for post-processing output of pmlogsummary
 URL: http://www.pcp.io
 Requires: pcp-libs = %{version}-%{release}
+Requires: %{perl_interpreter}
 
 %description -n perl-PCP-LogSummary
 The PCP::LogSummary module provides a Perl module for using the
@@ -639,6 +698,31 @@ Zabbix via the Zabbix agent - see zbxpcp(3) for further details.
 
 %if !%{disable_python2} || !%{disable_python3}
 #
+# pcp-export-pcp2elasticsearch
+#
+%if !%{disable_elasticsearch}
+%package export-pcp2elasticsearch
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot tools for exporting PCP metrics to ElasticSearch
+URL: http://www.pcp.io
+Requires: pcp-libs >= %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp = %{version}-%{release}
+Requires: python3-elasticsearch
+BuildRequires: python3-elasticsearch
+%else
+Requires: python-pcp = %{version}-%{release}
+Requires: python-elasticsearch
+BuildRequires: python-elasticsearch
+%endif
+
+%description export-pcp2elasticsearch
+Performance Co-Pilot (PCP) front-end tools for exporting metric values
+to Elasticsearch - a distributed, RESTful search and analytics engine.
+See https://www.elastic.co/community for further details.
+%endif
+#
 # pcp-export-pcp2graphite
 #
 %package export-pcp2graphite
@@ -676,6 +760,83 @@ Requires: python-requests
 %description export-pcp2influxdb
 Performance Co-Pilot (PCP) front-end tools for exporting metric values
 to InfluxDB (https://influxdata.com/time-series-platform/influxdb).
+
+#
+# pcp-export-pcp2json
+#
+%package export-pcp2json
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot tools for exporting PCP metrics in JSON format
+URL: http://www.pcp.io
+Requires: pcp-libs >= %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp = %{version}-%{release}
+%else
+Requires: python-pcp = %{version}-%{release}
+%endif
+
+%description export-pcp2json
+Performance Co-Pilot (PCP) front-end tools for exporting metric values
+in JSON format.
+
+#
+# pcp-export-pcp2xlsx
+#
+%if !%{disable_xlsx}
+%package export-pcp2xlsx
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot tools for exporting PCP metrics to Excel
+URL: http://www.pcp.io
+Requires: pcp-libs >= %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp = %{version}-%{release}
+%else
+Requires: python-pcp = %{version}-%{release}
+%endif
+
+%description export-pcp2xlsx
+Performance Co-Pilot (PCP) front-end tools for exporting metric values
+in Excel spreadsheet format.
+%endif
+#
+# pcp-export-pcp2xml
+#
+%package export-pcp2xml
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot tools for exporting PCP metrics in XML format
+URL: http://www.pcp.io
+Requires: pcp-libs >= %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp = %{version}-%{release}
+%else
+Requires: python-pcp = %{version}-%{release}
+%endif
+
+%description export-pcp2xml
+Performance Co-Pilot (PCP) front-end tools for exporting metric values
+in XML format.
+
+#
+# pcp-export-pcp2zabbix
+#
+%package export-pcp2zabbix
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot tools for exporting PCP metrics to Zabbix
+URL: http://www.pcp.io
+Requires: pcp-libs >= %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp = %{version}-%{release}
+%else
+Requires: python-pcp = %{version}-%{release}
+%endif
+
+%description export-pcp2zabbix
+Performance Co-Pilot (PCP) front-end tools for exporting metric values
+to the Zabbix (https://www.zabbix.org/) monitoring software.
 %endif
 
 %if !%{disable_papi}
@@ -952,7 +1113,7 @@ Requires: perl-PCP-PMDA = %{version}-%{release}
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics about the Lustre Filesystem.
 #end pcp-pmda-lustre
-   
+
 #
 # pcp-pmda-lustrecomm
 #
@@ -1262,7 +1423,7 @@ Requires: pcp-libs = %{version}-%{release}
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics about the Device Mapper Cache and Thin Client.
 # end pcp-pmda-dm
-   
+
 
 %if !%{disable_python2} || !%{disable_python3}
 #
@@ -1282,7 +1443,7 @@ Requires: python-pcp
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
 collecting metrics about the gluster filesystem.
 # end pcp-pmda-gluster
-   
+
 #
 # pcp-pmda-zswap
 #
@@ -1338,6 +1499,24 @@ collecting metrics about Intel MIC cards.
 # end pcp-pmda-mic
 
 #
+# pcp-pmda-haproxy
+#
+%package pmda-haproxy
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics for HAProxy
+URL: http://www.pcp.io
+%if !%{disable_python3}
+Requires: python3-pcp
+%else
+Requires: python-pcp
+%endif
+%description pmda-haproxy
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+extracting performance metrics from HAProxy over the HAProxy stats socket.
+# end pcp-pmda-haproxy
+
+#
 # pcp-pmda-libvirt
 #
 %package pmda-libvirt
@@ -1348,12 +1527,12 @@ URL: http://www.pcp.io
 %if !%{disable_python3}
 Requires: python3-pcp
 Requires: libvirt-python3 python3-lxml
-BuildRequires: libvirt-python3
+BuildRequires: libvirt-python3 python3-lxml
 %else
 Requires: python-pcp
 Requires: libvirt-python python-lxml
 %if 0%{?rhel} == 0 || 0%{?rhel} > 5
-BuildRequires: libvirt-python
+BuildRequires: libvirt-python python-lxml
 %endif
 %endif
 %description pmda-libvirt
@@ -1373,9 +1552,11 @@ URL: http://www.pcp.io
 %if !%{disable_python3}
 Requires: python3-pcp
 Requires: python3-rtslib
+BuildRequires: python3-rtslib
 %else
 Requires: python-pcp
 Requires: python-rtslib
+BuildRequires: python-rtslib
 %endif
 %description pmda-lio
 This package provides a PMDA to gather performance metrics from the kernels
@@ -1384,6 +1565,30 @@ kernels configfs filesystem. The PMDA provides per LUN level stats, and a
 summary instance per iSCSI target, which aggregates all LUN metrics within the
 target.
 #end pcp-pmda-lio
+
+#
+# pcp-pmda-prometheus
+#
+%package pmda-prometheus
+License: GPLv2+
+Group: Applications/System
+Summary: Performance Co-Pilot (PCP) metrics from Prometheus endpoints
+URL: http://www.pcp.io
+Requires: pcp-libs = %{version}-%{release}
+%if !%{disable_python3}
+Requires: python3-pcp
+Requires: python3-requests
+BuildRequires: python3-requests
+%else
+Requires: python-pcp
+Requires: python-requests
+BuildRequires: python-requests
+%endif
+
+%description pmda-prometheus
+This package contains the PCP Performance Metrics Domain Agent (PMDA) for
+extracting statistics from programs instrumented as Prometheus endpoints.
+#end pcp-pmda-prometheus
 
 %endif # !%{disable_python2} || !%{disable_python3}
 
@@ -1696,10 +1901,8 @@ Requires: pcp-pmda-lustrecomm pcp-pmda-logger pcp-pmda-docker pcp-pmda-bind2
 Requires: pcp-pmda-nutcracker
 %endif
 %if !%{disable_python2} || !%{disable_python3}
-Requires: pcp-pmda-gluster pcp-pmda-zswap pcp-pmda-unbound pcp-pmda-mic pcp-pmda-lio
-%if %{collector_with_pmda_libvirt}
-Requires: pcp-pmda-libvirt
-%endif
+Requires: pcp-pmda-gluster pcp-pmda-zswap pcp-pmda-unbound pcp-pmda-mic
+Requires: pcp-pmda-libvirt pcp-pmda-lio pcp-pmda-prometheus pcp-pmda-haproxy
 %endif
 %if !%{disable_snmp}
 Requires: pcp-pmda-snmp
@@ -1728,7 +1931,7 @@ URL: http://www.pcp.io
 Requires: pcp-webapi
 %endif
 %if !%{disable_python2} || !%{disable_python3}
-Requires: pcp-system-tools 
+Requires: pcp-system-tools
 %endif
 %if !%{disable_qt}
 Requires: pcp-gui
@@ -1811,7 +2014,7 @@ Requires: pcp-libs = %{version}-%{release}
 This PCP module contains additional system monitoring tools written
 in python.
 %endif #end pcp-system-tools
-   
+
 %if !%{disable_qt}
 #
 # pcp-gui package for Qt tools
@@ -1822,6 +2025,7 @@ Group: Applications/System
 Summary: Visualization tools for the Performance Co-Pilot toolkit
 URL: http://www.pcp.io
 Requires: pcp = %{version}-%{release} pcp-libs = %{version}-%{release}
+BuildRequires: hicolor-icon-theme
 
 %description gui
 Visualization tools for the Performance Co-Pilot toolkit.
@@ -1867,9 +2071,13 @@ Group: Applications/System
 Summary: Selinux policy package
 URL: http://www.pcp.io
 BuildRequires: selinux-policy-devel
+BuildRequires: selinux-policy-targeted
+%if 0%{?rhel} == 5
+BuildRequires: setools
+%else
 BuildRequires: setools-console
+%endif
 Requires: policycoreutils
-Requires: pcp = %{version}-%{release}
 
 %description selinux
 This package contains SELinux support for PCP.  The package contains
@@ -1878,13 +2086,18 @@ updated policy package.
 %endif
 
 %prep
+%setup -q -T -D -a 1 -c -n vector
+%setup -q -T -D -a 2 -c -n grafana
+%setup -q -T -D -a 3 -c -n graphite
+%setup -q -T -D -a 4 -c -n blinkenlights
 %setup -q
-%setup -q -T -D -a 1 -c -n pcp-%{version}/vector
-%setup -q -T -D -a 2
 %patch0 -p1
 %patch1 -p1
 %patch2 -p1
 %patch3 -p1
+%patch4 -p1
+%patch5 -p1
+%patch6 -p1
 
 %clean
 rm -Rf $RPM_BUILD_ROOT
@@ -1919,12 +2132,11 @@ rm -fr $RPM_BUILD_ROOT/%{_initddir}/pmwebd
 rm -fr $RPM_BUILD_ROOT/%{_unitdir}/pmwebd.service
 rm -f $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin/pmwebd
 %endif
-# prefer latest released Netflix version over pcp-webjs copy.
-rm -fr pcp-webjs/vector
-sed -i -e 's/vector [0-9]\.[0-9]*\.[0-9]*/vector/g' pcp-webjs/index.html
-mv pcp-webjs/* $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps
-rmdir pcp-webjs
-mv vector $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps
+for app in vector grafana graphite blinkenlights; do
+    pwd
+    webapp=`find ../$app -mindepth 1 -maxdepth 1`
+    mv $webapp $RPM_BUILD_ROOT/%{_datadir}/pcp/webapps/$app
+done
 
 %if %{disable_infiniband}
 # remove pmdainfiniband on platforms lacking IB devel packages.
@@ -1938,6 +2150,7 @@ rm -fr $RPM_BUILD_ROOT/%{_selinuxdir}
 
 %if %{disable_qt}
 rm -fr $RPM_BUILD_ROOT/%{_pixmapdir}
+rm -fr $RPM_BUILD_ROOT/%{_hicolordir}
 rm -fr $RPM_BUILD_ROOT/%{_confdir}/pmsnap
 rm -fr $RPM_BUILD_ROOT/%{_localstatedir}/lib/pcp/config/pmsnap
 rm -fr $RPM_BUILD_ROOT/%{_localstatedir}/lib/pcp/config/pmchart
@@ -1954,6 +2167,12 @@ for f in $RPM_BUILD_ROOT/%{_initddir}/{pcp,pmcd,pmlogger,pmie,pmwebd,pmmgr,pmpro
 	test -f "$f" || continue
 	sed -i -e '/^# chkconfig/s/:.*$/: - 95 05/' -e '/^# Default-Start:/s/:.*$/:/' $f
 done
+
+%if 0%{?fedora} > 26
+PCP_SYSCONFIG_DIR=%{_sysconfdir}/sysconfig
+sed -i 's/^\#\ PMLOGGER_LOCAL.*/PMLOGGER_LOCAL=1/g' "$RPM_BUILD_ROOT/$PCP_SYSCONFIG_DIR/pmlogger"
+sed -i 's/^\#\ PMCD_LOCAL.*/PMCD_LOCAL=1/g' "$RPM_BUILD_ROOT/$PCP_SYSCONFIG_DIR/pmcd"
+%endif
 
 # list of PMDAs in the base pkg
 ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
@@ -2018,12 +2237,14 @@ ls -1 $RPM_BUILD_ROOT/%{_pmdasdir} |\
   grep -E -v '^gluster' |\
   grep -E -v '^zswap' |\
   grep -E -v '^unbound' |\
+  grep -E -v '^haproxy' |\
   sed -e 's#^#'%{_pmdasdir}'\/#' >base_pmdas.list
 
 # all base pcp package files except those split out into sub packages
 ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
   grep -E -v 'pmiostat|pmcollectl|pmatop|zabbix|zbxpcp' |\
-  grep -E -v 'pmrep|pcp2graphite|pcp2influxdb' |\
+  grep -E -v 'pmrep|pcp2graphite|pcp2influxdb|pcp2zabbix' |\
+  grep -E -v 'pcp2elasticsearch|pcp2json|pcp2xlsx|pcp2xml' |\
   grep -E -v 'pmdbg|pmclient|pmerr|genpmda' |\
 sed -e 's#^#'%{_bindir}'\/#' >base_bin.list
 #
@@ -2036,13 +2257,13 @@ ls -1 $RPM_BUILD_ROOT/%{_bindir} |\
   grep -E 'pmiostat|pmcollectl|pmatop|pmrep' |\
   sed -e 's#^#'%{_bindir}'\/#' >pcp_system_tools.list
 ls -1 $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin |\
-  grep -E 'atop|collectl|dmcache|free|iostat|mpstat|numastat|pidstat|verify|uptime|shping' |\
+  grep -E 'atop|collectl|dmcache|free|iostat|mpstat|numastat|pidstat|tapestat|verify|uptime|shping' |\
   sed -e 's#^#'%{_libexecdir}/pcp/bin'\/#' >>pcp_system_tools.list
 %endif
 
 ls -1 $RPM_BUILD_ROOT/%{_libexecdir}/pcp/bin |\
 %if !%{disable_python2} || !%{disable_python3}
-  grep -E -v 'atop|collectl|dmcache|free|iostat|mpstat|numastat|pidstat|verify|uptime|shping' |\
+  grep -E -v 'atop|collectl|dmcache|free|iostat|mpstat|numastat|pidstat|tapestat|verify|uptime|shping' |\
 %endif
   sed -e 's#^#'%{_libexecdir}/pcp/bin'\/#' >base_exec.list
 ls -1 $RPM_BUILD_ROOT/%{_booksdir} |\
@@ -2060,6 +2281,8 @@ ls -1 $RPM_BUILD_ROOT/%{_selinuxdir} |\
 %if !%{disable_qt}
 ls -1 $RPM_BUILD_ROOT/%{_pixmapdir} |\
   sed -e 's#^#'%{_pixmapdir}'\/#' > pcp-gui.list
+ls -1 $RPM_BUILD_ROOT/%{_hicolordir} |\
+  sed -e 's#^#'%{_hicolordir}'\/#' >> pcp-gui.list
 cat base_bin.list base_exec.list |\
   grep -E "$PCP_GUI" >> pcp-gui.list
 %endif
@@ -2068,7 +2291,7 @@ ls -1 $RPM_BUILD_ROOT/%{_logconfdir}/ |\
     grep -E -v 'zeroconf' >pcp-logconf.list
 cat base_pmdas.list base_bin.list base_exec.list pcp-logconf.list |\
   grep -E -v 'pmdaib|pmmgr|pmweb|pmsnap|2pcp|pmdas/systemd' |\
-  grep -E -v "$PCP_GUI|pixmaps|pcp-doc|tutorials|selinux" |\
+  grep -E -v "$PCP_GUI|pixmaps|hicolor|pcp-doc|tutorials|selinux" |\
   grep -E -v %{_confdir} | grep -E -v %{_logsdir} > base.list
 
 # all devel pcp package files except those split out into sub packages
@@ -2260,6 +2483,9 @@ fi
 %preun pmda-lio
 %{pmda_remove "$1" "lio"}
 
+%preun pmda-prometheus
+%{pmda_remove "$1" "prometheus"}
+
 %preun pmda-lustre
 %{pmda_remove "$1" "lustre"}
 
@@ -2320,6 +2546,9 @@ fi
 %preun pmda-mic
 %{pmda_remove "$1" "mic"}
 
+%preun pmda-haproxy
+%{pmda_remove "$1" "haproxy"}
+
 %preun pmda-libvirt
 %{pmda_remove "$1" "libvirt"}
 %endif # !%{disable_python[2,3]}
@@ -2377,11 +2606,10 @@ if [ "$1" -eq 0 ]
 then
     # stop daemons before erasing the package
     %if !%{disable_systemd}
-	systemctl --no-reload disable pmlogger.service >/dev/null 2>&1
-	systemctl --no-reload disable pmie.service >/dev/null 2>&1
-	systemctl --no-reload disable pmproxy.service >/dev/null 2>&1
-	systemctl --no-reload disable pmcd.service >/dev/null 2>&1
-
+       %systemd_preun pmlogger.service
+       %systemd_preun pmie.service
+       %systemd_preun pmproxy.service
+       %systemd_preun pmcd.service
 	systemctl stop pmlogger.service >/dev/null 2>&1
 	systemctl stop pmie.service >/dev/null 2>&1
 	systemctl stop pmproxy.service >/dev/null 2>&1
@@ -2467,7 +2695,6 @@ pmieconf -c enable dmthin
 %endif
 %endif #zeroconf
 
-
 %if !%{disable_selinux}
 %post selinux
 %{selinux_handle_policy "$1" "pcpupstream.pp"}
@@ -2486,30 +2713,6 @@ PCP_PMNS_DIR=%{_pmnsdir}
 test -s "$PCP_LOG_DIR/configs.sh" && source "$PCP_LOG_DIR/configs.sh"
 rm -f $PCP_LOG_DIR/configs.sh
 
-# migrate old to new temp dir locations (within the same filesystem)
-migrate_tempdirs()
-{
-    _sub="$1"
-    _new_tmp_dir=%{_tempsdir}
-    _old_tmp_dir=%{_localstatedir}/tmp
-
-    for d in "$_old_tmp_dir/$_sub" ; do
-        test -d "$d" -a -k "$d" || continue
-        cd "$d" || continue
-        for f in * ; do
-            [ "$f" != "*" ] || continue
-            source="$d/$f"
-            target="$_new_tmp_dir/$_sub/$f"
-            [ "$source" != "$target" ] || continue
-	    [ -f "$target" ] || mv -fu "$source" "$target"
-        done
-        cd && rmdir "$d" 2>/dev/null
-    done
-}
-for daemon in mmv pmdabash pmie pmlogger
-do
-    migrate_tempdirs $daemon
-done
 chown -R pcp:pcp %{_logsdir}/pmcd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmlogger 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmie 2>/dev/null
@@ -2517,9 +2720,12 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 touch "$PCP_PMNS_DIR/.NeedRebuild"
 chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
 %if !%{disable_systemd}
-    systemctl condrestart pmcd.service >/dev/null 2>&1
-    systemctl condrestart pmlogger.service >/dev/null 2>&1
-    systemctl condrestart pmie.service >/dev/null 2>&1
+    %systemd_postun_with_restart pmcd.service
+    %systemd_post pmcd.service
+    %systemd_postun_with_restart pmlogger.service
+    %systemd_post pmlogger.service
+    %systemd_postun_with_restart pmie.service
+    %systemd_post pmie.service
     systemctl condrestart pmproxy.service >/dev/null 2>&1
 %else
     /sbin/chkconfig --add pmcd >/dev/null 2>&1
@@ -2627,7 +2833,7 @@ cd
 %{_localstatedir}/lib/pcp/config/pmlogrewrite
 %dir %attr(0775,pcp,pcp) %{_localstatedir}/lib/pcp/config/pmda
 
-%{_datadir}/bash-completion/completions/pcp
+%{_datadir}/bash-completion/completions/*
 %{_datadir}/zsh/site-functions/_pcp
 
 %if !%{disable_sdt}
@@ -2642,6 +2848,8 @@ cd
 
 %files zeroconf
 %{_localstatedir}/lib/pcp/config/pmlogconf/zeroconf
+
+#additional pmlogger config files
 
 %files conf
 %dir %{_includedir}/pcp
@@ -2668,6 +2876,9 @@ cd
 %{_libdir}/libpcp_trace.so
 %{_libdir}/libpcp_import.so
 %{_libdir}/libpcp_web.so
+%{_libdir}/pkgconfig/libpcp.pc
+%{_libdir}/pkgconfig/libpcp_pmda.pc
+%{_libdir}/pkgconfig/libpcp_import.pc
 %{_includedir}/pcp/*.h
 
 %files devel -f devel.list
@@ -2706,7 +2917,10 @@ cd
 %{_datadir}/pcp/webapps/*.png
 %{_datadir}/pcp/webapps/*.ico
 %{_datadir}/pcp/webapps/*.html
-%{_datadir}/pcp/webapps/*.txt
+
+%files webapp-blinkenlights
+%dir %{_datadir}/pcp
+%dir %{_datadir}/pcp/webapps
 %{_datadir}/pcp/webapps/blinkenlights
 
 %files webapp-grafana
@@ -2802,6 +3016,9 @@ cd
 %files pmda-lio
 %{_pmdasdir}/lio
 
+%files pmda-prometheus
+%{_pmdasdir}/prometheus
+
 %files pmda-lustre
 %{_pmdasdir}/lustre
 
@@ -2852,8 +3069,8 @@ cd
 %files pmda-rsyslog
 %{_pmdasdir}/rsyslog
 
-%files pmda-samba 
-%{_pmdasdir}/samba 
+%files pmda-samba
+%{_pmdasdir}/samba
 
 %if !%{disable_snmp}
 %files pmda-snmp
@@ -2885,14 +3102,36 @@ cd
 %files pmda-mic
 %{_pmdasdir}/mic
 
+%files pmda-haproxy
+%{_pmdasdir}/haproxy
+
 %files pmda-libvirt
 %{_pmdasdir}/libvirt
+
+%if !%{disable_elasticsearch}
+%files export-pcp2elasticsearch
+%{_bindir}/pcp2elasticsearch
+%endif
 
 %files export-pcp2graphite
 %{_bindir}/pcp2graphite
 
 %files export-pcp2influxdb
 %{_bindir}/pcp2influxdb
+
+%files export-pcp2json
+%{_bindir}/pcp2json
+
+%if !%{disable_xlsx}
+%files export-pcp2xlsx
+%{_bindir}/pcp2xlsx
+%endif
+
+%files export-pcp2xml
+%{_bindir}/pcp2xml
+
+%files export-pcp2zabbix
+%{_bindir}/pcp2zabbix
 %endif # !%{disable_python2} || !%{disable_python3}
 
 %files export-zabbix-agent
@@ -3001,6 +3240,27 @@ cd
 %endif
 
 %changelog
+* Mon Jan 29 2018 Lukas Berk <lberk@redhat.com> - 3.12.2-5
+- Correction to spec file and selinux policy (BZ 1488116)
+- Show all perfevent metrics in pcpatop (BZ 1525864)
+- Multilib corrections (BZ 1537623)
+
+* Wed Nov 29 2017 Nathan Scott <nathans@redhat.com> - 3.12.2-4
+- Correction to selinux.patch embedded spec file change
+
+* Wed Nov 29 2017 Nathan Scott <nathans@redhat.com> - 3.12.2-3
+- Update Source2 for external grafana webapp (BZ 1516933)
+- Remove an unhelpful log metadata diagnostic (BZ 1472153)
+
+* Tue Nov 28 2017 Lukas Berk <lberk@redhat.com> - 3.12.2-2
+- Selinux policy updates (BZs 1517655,1517656,1480447,1505888,1515928,1517281,1517862)
+- Multilib corrections (BZ 1513503)
+
+* Fri Oct 20 2017 Lukas Berk <lberk@redhat.com> - 3.12.2-1
+- Selinux policy updates (BZs 1459165,1460131,1488116,1447585,1449671)
+- PCP bash completions not working (BZ 1482605)
+- pmdabash man page fix (BZ 1459907)
+
 * Wed Jun 14 2017 Nathan Scott <nathans@redhat.com> - 3.11.8-7
 - Fix problems in the new pcp-zeroconf sub-package (BZ 1456609)
 
@@ -3106,7 +3366,7 @@ cd
 
 * Fri Sep 05 2014 Frank Ch. Eigler <fche@redhat.com> - 3.9.10-4
 - Add pcpfans add-ons.
-- Correct webapi subrpm license tag 
+- Correct webapi subrpm license tag
 
 * Fri Sep 05 2014 Lukas Berk <lberk@redhat.com> - 3.9.10-2
 - Add condition for disable_papi on arch and rhel version
