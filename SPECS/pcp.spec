@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.0
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2.1+ and CC-BY
 URL:     https://pcp.io
@@ -14,8 +14,11 @@ Source1: %{github}/pcp-webapp-vector/archive/1.3.1-1/pcp-webapp-vector-1.3.1-1.t
 Source2: %{github}/pcp-webapp-grafana/archive/1.9.1-2/pcp-webapp-grafana-1.9.1-2.tar.gz
 Source3: %{github}/pcp-webapp-graphite/archive/0.9.10/pcp-webapp-graphite-0.9.10.tar.gz
 Source4: %{github}/pcp-webapp-blinkenlights/archive/1.0.1/pcp-webapp-blinkenlights-1.0.1.tar.gz
+Patch0: pmcd-pmlogger-local-context.patch
 # patch for GH#597
-Patch0: pcp-revert-pmlogger_daily-daystart.patch
+Patch1: pcp-revert-pmlogger_daily-daystart.patch
+# device mapper VDO metrics BZ#1670548
+Patch2: pcp-device-mapper-pmda-vdo-metrics.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -332,9 +335,9 @@ Requires: pcp-libs = %{version}-%{release}
 %endif
 
 %if %{disable_podman}
-%global _with_podman --with-podman=no
+%global _with_podman --with-pmdapodman=no
 %else
-%global _with_podman --with-podman=yes
+%global _with_podman --with-pmdapodman=yes
 %endif
 
 %if %{disable_bcc}
@@ -2236,6 +2239,8 @@ updated policy package.
 %setup -q -T -D -a 4 -c -n blinkenlights
 %setup -q
 %patch0 -p1
+%patch1 -p1
+%patch2 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -3423,6 +3428,9 @@ cd
 %endif
 
 %changelog
+* Tue May 14 2019 Nathan Scott <nathans@redhat.com> - 4.3.0-4
+- Fix device mapper agent VDO metric issues (BZ 1670548)
+
 * Thu Jan 10 2019 Mark Goodwin <mgoodwin@redhat.com> - 4.3.0-3
 - add missing build deps on libuv for pmseries and libpcp_web (BZ 1630540)
 
