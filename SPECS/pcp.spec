@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -17,6 +17,7 @@ Source4: %{github}/pcp-webapp-blinkenlights/archive/1.0.1/pcp-webapp-blinkenligh
 Patch0: redhat-bugzilla-1597975.patch
 Patch1: pmcd-pmlogger-local-context.patch
 Patch2: qa-fixmod.patch
+Patch3: redhat-bugzilla-1742051.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2099,6 +2100,7 @@ updated policy package.
 %patch0 -p1
 %patch1 -p1
 %patch2 -p1
+%patch3 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -3307,6 +3309,9 @@ cd
 %endif
 
 %changelog
+* Wed Aug 28 2019 Mark Goodwin <mgoodwin@redhat.com> - 4.3.2-3
+- Fix memory leak in proc PMDA (BZ 1742051)
+
 * Mon May 06 2019 Nathan Scott <nathans@redhat.com> - 4.3.2-2
 - Rework the pcp-libs ldconfig post-op (BZ 1705362)
 - Resolve a QA file permissions diagnostic issue
