@@ -1,0 +1,73 @@
+diff -Naurp pcp-4.3.2.orig/configure pcp-4.3.2/configure
+--- pcp-4.3.2.orig/configure	2019-04-09 10:48:01.000000000 +1000
++++ pcp-4.3.2/configure	2019-08-22 09:52:36.344782796 +1000
+@@ -961,7 +961,6 @@ infodir
+ docdir
+ oldincludedir
+ includedir
+-runstatedir
+ localstatedir
+ sharedstatedir
+ sysconfdir
+@@ -1111,7 +1110,6 @@ datadir='${datarootdir}'
+ sysconfdir='${prefix}/etc'
+ sharedstatedir='${prefix}/com'
+ localstatedir='${prefix}/var'
+-runstatedir='${localstatedir}/run'
+ includedir='${prefix}/include'
+ oldincludedir='/usr/include'
+ docdir='${datarootdir}/doc/${PACKAGE}'
+@@ -1364,15 +1362,6 @@ do
+   | -silent | --silent | --silen | --sile | --sil)
+     silent=yes ;;
+ 
+-  -runstatedir | --runstatedir | --runstatedi | --runstated \
+-  | --runstate | --runstat | --runsta | --runst | --runs \
+-  | --run | --ru | --r)
+-    ac_prev=runstatedir ;;
+-  -runstatedir=* | --runstatedir=* | --runstatedi=* | --runstated=* \
+-  | --runstate=* | --runstat=* | --runsta=* | --runst=* | --runs=* \
+-  | --run=* | --ru=* | --r=*)
+-    runstatedir=$ac_optarg ;;
+-
+   -sbindir | --sbindir | --sbindi | --sbind | --sbin | --sbi | --sb)
+     ac_prev=sbindir ;;
+   -sbindir=* | --sbindir=* | --sbindi=* | --sbind=* | --sbin=* \
+@@ -1510,7 +1499,7 @@ fi
+ for ac_var in	exec_prefix prefix bindir sbindir libexecdir datarootdir \
+ 		datadir sysconfdir sharedstatedir localstatedir includedir \
+ 		oldincludedir docdir infodir htmldir dvidir pdfdir psdir \
+-		libdir localedir mandir runstatedir
++		libdir localedir mandir
+ do
+   eval ac_val=\$$ac_var
+   # Remove trailing slashes.
+@@ -1663,7 +1652,6 @@ Fine tuning of the installation director
+   --sysconfdir=DIR        read-only single-machine data [PREFIX/etc]
+   --sharedstatedir=DIR    modifiable architecture-independent data [PREFIX/com]
+   --localstatedir=DIR     modifiable single-machine data [PREFIX/var]
+-  --runstatedir=DIR       modifiable per-process data [LOCALSTATEDIR/run]
+   --libdir=DIR            object code libraries [EPREFIX/lib]
+   --includedir=DIR        C header files [PREFIX/include]
+   --oldincludedir=DIR     C header files for non-gcc [/usr/include]
+@@ -11831,7 +11819,7 @@ pcp_selinux_docker_var_lib=false
+ pcp_selinux_svirt_lxc_net=false
+ pcp_selinux_systemd_unit_file=false
+ pcp_selinux_systemd_exec=false
+-pcp_selinux_tracefs=false
++pcp_selinux_tracefs=true
+ pcp_selinux_unreserved_port=false
+ pcp_selinux_sock_file_getattr=false
+ pcp_selinux_hostname_exec_map=false
+diff -Naurp pcp-4.3.2.orig/configure.ac pcp-4.3.2/configure.ac
+--- pcp-4.3.2.orig/configure.ac	2019-04-09 10:48:01.000000000 +1000
++++ pcp-4.3.2/configure.ac	2019-08-22 09:52:34.456807609 +1000
+@@ -1939,7 +1939,7 @@ pcp_selinux_docker_var_lib=false
+ pcp_selinux_svirt_lxc_net=false
+ pcp_selinux_systemd_unit_file=false
+ pcp_selinux_systemd_exec=false
+-pcp_selinux_tracefs=false
++pcp_selinux_tracefs=true
+ pcp_selinux_unreserved_port=false
+ pcp_selinux_sock_file_getattr=false
+ pcp_selinux_hostname_exec_map=false
