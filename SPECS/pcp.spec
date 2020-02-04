@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -18,6 +18,8 @@ Patch0: redhat-bugzilla-1597975.patch
 Patch1: pmcd-pmlogger-local-context.patch
 Patch2: qa-fixmod.patch
 Patch3: redhat-bugzilla-1742051.patch
+Patch4: selinux-override.patch
+Patch5: selinux-policy.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -30,6 +32,7 @@ Patch3: redhat-bugzilla-1742051.patch
 %else
 %global disable_selinux 1
 %endif
+%global version_selinux 3.13.1-249
 
 %global disable_snmp 0
 
@@ -2076,13 +2079,14 @@ PCP utilities and daemons, and the PCP graphical tools.
 License: GPLv2+ and CC-BY
 Summary: Selinux policy package
 URL: https://pcp.io
-BuildRequires: selinux-policy-devel
-BuildRequires: selinux-policy-targeted
+BuildRequires: selinux-policy-devel >= %{version_selinux}
+BuildRequires: selinux-policy-targeted >= %{version_selinux}
 %if 0%{?rhel} == 5
 BuildRequires: setools
 %else
 BuildRequires: setools-console
 %endif
+Requires: selinux-policy >= %{version_selinux}
 Requires: policycoreutils
 
 %description selinux
@@ -2101,6 +2105,8 @@ updated policy package.
 %patch1 -p1
 %patch2 -p1
 %patch3 -p1
+%patch4 -p1
+%patch5 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -2449,14 +2455,8 @@ fi
 %preun pmda-oracle
 %{pmda_remove "$1" "oracle"}
 
-%preun pmda-postgresql
-%{pmda_remove "$1" "postgresql"}
-
 %preun pmda-postfix
 %{pmda_remove "$1" "postfix"}
-
-%preun pmda-elasticsearch
-%{pmda_remove "$1" "elasticsearch"}
 
 %if !%{disable_snmp}
 %preun pmda-snmp
@@ -2493,12 +2493,6 @@ fi
 %preun pmda-gpsd
 %{pmda_remove "$1" "gpsd"}
 
-%preun pmda-lio
-%{pmda_remove "$1" "lio"}
-
-%preun pmda-prometheus
-%{pmda_remove "$1" "prometheus"}
-
 %preun pmda-lustre
 %{pmda_remove "$1" "lustre"}
 
@@ -2516,9 +2510,6 @@ fi
 
 %preun pmda-news
 %{pmda_remove "$1" "news"}
-
-%preun pmda-nfsclient
-%{pmda_remove "$1" "nfsclient"}
 
 %if !%{disable_nutcracker}
 %preun pmda-nutcracker
@@ -2552,6 +2543,21 @@ fi
 %endif
 
 %if !%{disable_python2} || !%{disable_python3}
+%preun pmda-elasticsearch
+%{pmda_remove "$1" "elasticsearch"}
+
+%preun pmda-nfsclient
+%{pmda_remove "$1" "nfsclient"}
+
+%preun pmda-postgresql
+%{pmda_remove "$1" "postgresql"}
+
+%preun pmda-lio
+%{pmda_remove "$1" "lio"}
+
+%preun pmda-prometheus
+%{pmda_remove "$1" "prometheus"}
+
 %preun pmda-gluster
 %{pmda_remove "$1" "gluster"}
 
@@ -3056,9 +3062,6 @@ cd
 %files pmda-ds389
 %{_pmdasdir}/ds389
 
-%files pmda-elasticsearch
-%{_pmdasdir}/elasticsearch
-
 %files pmda-gpfs
 %{_pmdasdir}/gpfs
 
@@ -3067,12 +3070,6 @@ cd
 
 %files pmda-docker
 %{_pmdasdir}/docker
-
-%files pmda-lio
-%{_pmdasdir}/lio
-
-%files pmda-prometheus
-%{_pmdasdir}/prometheus
 
 %files pmda-lustre
 %{_pmdasdir}/lustre
@@ -3098,9 +3095,6 @@ cd
 %files pmda-nginx
 %{_pmdasdir}/nginx
 
-%files pmda-nfsclient
-%{_pmdasdir}/nfsclient
-
 %if !%{disable_nutcracker}
 %files pmda-nutcracker
 %{_pmdasdir}/nutcracker
@@ -3114,10 +3108,6 @@ cd
 
 %files pmda-postfix
 %{_pmdasdir}/postfix
-
-%files pmda-postgresql
-%{_pmdasdir}/postgresql
-%config(noreplace) %{_pmdasdir}/postgresql/pmdapostgresql.conf
 
 %files pmda-redis
 %{_pmdasdir}/redis
@@ -3151,6 +3141,22 @@ cd
 %endif
 
 %if !%{disable_python2} || !%{disable_python3}
+%files pmda-elasticsearch
+%{_pmdasdir}/elasticsearch
+
+%files pmda-nfsclient
+%{_pmdasdir}/nfsclient
+
+%files pmda-postgresql
+%{_pmdasdir}/postgresql
+%config(noreplace) %{_pmdasdir}/postgresql/pmdapostgresql.conf
+
+%files pmda-lio
+%{_pmdasdir}/lio
+
+%files pmda-prometheus
+%{_pmdasdir}/prometheus
+
 %files pmda-gluster
 %{_pmdasdir}/gluster
 
@@ -3309,6 +3315,9 @@ cd
 %endif
 
 %changelog
+* Wed Dec 11 2019 Nathan Scott <nathans@redhat.com> - 4.3.2-4
+- Updated PCP selinux policy to resolve install failure (BZs 1777676, 1781692)
+
 * Wed Aug 28 2019 Mark Goodwin <mgoodwin@redhat.com> - 4.3.2-3
 - Fix memory leak in proc PMDA (BZ 1742051)
 
