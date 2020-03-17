@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -20,6 +20,7 @@ Patch2: qa-fixmod.patch
 Patch3: redhat-bugzilla-1742051.patch
 Patch4: selinux-override.patch
 Patch5: selinux-policy.patch
+Patch6: redhat-bugzilla-1804145.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2107,6 +2108,7 @@ updated policy package.
 %patch3 -p1
 %patch4 -p1
 %patch5 -p1
+%patch6 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -3315,6 +3317,9 @@ cd
 %endif
 
 %changelog
+* Wed Feb 19 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-5
+- Resolve a pcp-atop(1) sigsegv crash (BZ 1804145)
+
 * Wed Dec 11 2019 Nathan Scott <nathans@redhat.com> - 4.3.2-4
 - Updated PCP selinux policy to resolve install failure (BZs 1777676, 1781692)
 
