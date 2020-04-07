@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -15,6 +15,7 @@ Source3: %{github}/pcp-webapp-graphite/archive/0.9.10/pcp-webapp-graphite-0.9.10
 Source4: %{github}/pcp-webapp-blinkenlights/archive/1.0.1/pcp-webapp-blinkenlights-1.0.1.tar.gz
 Patch0: pmcd-pmlogger-local-context.patch
 Patch1: qa-fixmod.patch
+Patch2: redhat-bz-1755069.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2095,6 +2096,7 @@ updated policy package.
 %setup -q
 %patch0 -p1
 %patch1 -p1
+%patch2 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -3303,6 +3305,9 @@ cd
 %endif
 
 %changelog
+* Thu Mar 12 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-3
+- Fix pmdalinux mishandling of large CPU counts (BZ 1755069)
+
 * Mon May 06 2019 Nathan Scott <nathans@redhat.com> - 4.3.2-2
 - Update metrics for device mapper VDO driver (BZ 1670548)
 - Update to a more recent PCP bug fix release (BZ 1685302)
