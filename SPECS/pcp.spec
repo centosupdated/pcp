@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 6%{?dist}
+Release: 8%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -14,13 +14,19 @@ Source2: %{github}/pcp-webapp-grafana/archive/1.9.1-2/pcp-webapp-grafana-1.9.1-2
 Source3: %{github}/pcp-webapp-graphite/archive/0.9.10/pcp-webapp-graphite-0.9.10.tar.gz
 Source4: %{github}/pcp-webapp-blinkenlights/archive/1.0.1/pcp-webapp-blinkenlights-1.0.1.tar.gz
 # bcc/kernel compatibility (needed for the life of RHEL7)
-Patch0: redhat-bugzilla-1597975.patch
-Patch1: pmcd-pmlogger-local-context.patch
-Patch2: selinux-policy.patch
-Patch3: selinux-override.patch
-Patch4: qa-fixmod.patch
-Patch5: redhat-bugzilla-1721107.patch
-Patch6: redhat-bugzilla-1673053.patch
+Patch000: redhat-bugzilla-1597975.patch
+Patch001: pmcd-pmlogger-local-context.patch
+Patch002: selinux-policy.patch
+Patch003: selinux-override.patch
+Patch004: qa-fixmod.patch
+Patch005: redhat-bugzilla-1721107.patch
+Patch006: redhat-bugzilla-1673053.patch
+Patch007: redhat-bugzilla-1730107.patch
+Patch008: redhat-bugzilla-1730492.patch
+Patch009: redhat-bugzilla-1764748.patch
+Patch010: redhat-bugzilla-1765641.patch
+Patch011: redhat-bugzilla-1775373.patch
+Patch012: redhat-bugzilla-1818710.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -274,6 +280,7 @@ Requires: pcp-libs = %{version}-%{release}
 %global _testsdir %{_localstatedir}/lib/pcp/testsuite
 %global _selinuxdir %{_localstatedir}/lib/pcp/selinux
 %global _logconfdir %{_localstatedir}/lib/pcp/config/pmlogconf
+%global _ieconfdir %{_localstatedir}/lib/pcp/config/pmieconf
 %global _pixmapdir %{_datadir}/pcp-gui/pixmaps
 %global _hicolordir %{_datadir}/icons/hicolor
 %global _booksdir %{_datadir}/doc/pcp-doc
@@ -2086,7 +2093,7 @@ BuildRequires: setools
 %else
 BuildRequires: setools-console
 %endif
-Requires: policycoreutils
+Requires: policycoreutils selinux-policy-targeted
 
 %description selinux
 This package contains Security Enhanced Linux support for PCP.  The
@@ -2100,13 +2107,19 @@ adjustments for an updated policy package.
 %setup -q -T -D -a 3 -c -n graphite
 %setup -q -T -D -a 4 -c -n blinkenlights
 %setup -q
-%patch0 -p1
-%patch1 -p1
-%patch2 -p1
-%patch3 -p1
-%patch4 -p1
-%patch5 -p1
-%patch6 -p1
+%patch000 -p1
+%patch001 -p1
+%patch002 -p1
+%patch003 -p1
+%patch004 -p1
+%patch005 -p1
+%patch006 -p1
+%patch007 -p1
+%patch008 -p1
+%patch009 -p1
+%patch010 -p1
+%patch011 -p1
+%patch012 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -2298,8 +2311,11 @@ cat base_bin.list base_exec.list |\
 ls -1 $RPM_BUILD_ROOT/%{_logconfdir}/ |\
     sed -e 's#^#'%{_logconfdir}'\/#' |\
     grep -E -v 'zeroconf' >pcp-logconf.list
+ls -1 $RPM_BUILD_ROOT/%{_ieconfdir}/ |\
+    sed -e 's#^#'%{_ieconfdir}'\/#' |\
+    grep -E -v 'zeroconf' >pcp-ieconf.list
 cat base_pmdas.list base_bin.list base_exec.list pcp-logconf.list |\
-  grep -E -v 'pmdaib|pmmgr|pmweb|pmsnap|2pcp|pmdas/systemd' |\
+  grep -E -v 'pmdaib|pmmgr|pmweb|pmsnap|2pcp|pmdas/systemd|zeroconf' |\
   grep -E -v "$PCP_GUI|pixmaps|hicolor|pcp-doc|tutorials|selinux" |\
   grep -E -v %{_confdir} | grep -E -v %{_logsdir} > base.list
 
@@ -2341,56 +2357,6 @@ exit 0
 getent group pcp >/dev/null || groupadd -r pcp
 getent passwd pcp >/dev/null || \
   useradd -c "Performance Co-Pilot" -g pcp -d %{_localstatedir}/lib/pcp -M -r -s /sbin/nologin pcp
-PCP_CONFIG_DIR=%{_localstatedir}/lib/pcp/config
-PCP_SYSCONF_DIR=%{_confdir}
-PCP_LOG_DIR=%{_logsdir}
-PCP_ETC_DIR=%{_sysconfdir}
-# rename crontab files to align with current Fedora packaging guidelines
-for crontab in pmlogger pmie
-do
-    test -f "$PCP_ETC_DIR/cron.d/$crontab" || continue
-    mv -f "$PCP_ETC_DIR/cron.d/$crontab" "$PCP_ETC_DIR/cron.d/pcp-$crontab"
-done
-# produce a script to run post-install to move configs to their new homes
-save_configs_script()
-{
-    _new="$1"
-    shift
-    for _dir
-    do
-        [ "$_dir" = "$_new" ] && continue
-        if [ -d "$_dir" ]
-        then
-            ( cd "$_dir" ; find . -maxdepth 1 -type f ) | sed -e 's/^\.\///' \
-            | while read _file
-            do
-                [ "$_file" = "control" ] && continue
-                _want=true
-                if [ -f "$_new/$_file" ]
-                then
-                    # file exists in both directories, pick the more
-                    # recently modified one
-                    _try=`find "$_dir/$_file" -newer "$_new/$_file" -print`
-                    [ -n "$_try" ] || _want=false
-                fi
-                $_want && echo cp -p "$_dir/$_file" "$_new/$_file"
-            done
-        fi
-    done
-}
-# migrate and clean configs if we have had a previous in-use installation
-[ -d "$PCP_LOG_DIR" ] || exit 0	# no configuration file upgrades required
-rm -f "$PCP_LOG_DIR/configs.sh"
-for daemon in pmie pmlogger
-do
-    save_configs_script >> "$PCP_LOG_DIR/configs.sh" "$PCP_CONFIG_DIR/$daemon" \
-        "$PCP_SYSCONF_DIR/$daemon"
-done
-for daemon in pmcd pmproxy
-do
-    save_configs_script >> "$PCP_LOG_DIR/configs.sh" "$PCP_SYSCONF_DIR/$daemon"\
-        "$PCP_CONFIG_DIR/$daemon" /etc/$daemon
-done
 exit 0
 
 %if !%{disable_microhttpd}
@@ -2737,12 +2703,7 @@ pmieconf -c enable dmthin
 %endif
 
 %post
-PCP_LOG_DIR=%{_logsdir}
 PCP_PMNS_DIR=%{_pmnsdir}
-# restore saved configs, if any
-test -s "$PCP_LOG_DIR/configs.sh" && source "$PCP_LOG_DIR/configs.sh"
-rm -f $PCP_LOG_DIR/configs.sh
-
 chown -R pcp:pcp %{_logsdir}/pmcd 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/pmlogger 2>/dev/null
 chown -R pcp:pcp %{_logsdir}/sa 2>/dev/null
@@ -2769,7 +2730,7 @@ chmod 644 "$PCP_PMNS_DIR/.NeedRebuild"
     /sbin/service pmproxy condrestart
 %endif
 
-cd $PCP_PMNS_DIR && ./Rebuild -s && rm -f .NeedRebuild
+cd "$PCP_PMNS_DIR" && ./Rebuild -s && rm -f .NeedRebuild
 cd
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
@@ -2909,7 +2870,8 @@ cd
 %else
 %config(noreplace) %{_sysconfdir}/cron.d/pcp-pmlogger-daily-report
 %endif
-%{_localstatedir}/lib/pcp/config/pmlogconf/zeroconf
+%{_ieconfdir}/zeroconf
+%{_logconfdir}/zeroconf
 
 #additional pmlogger config files
 
@@ -3152,6 +3114,7 @@ cd
 
 %files pmda-dm
 %{_pmdasdir}/dm
+%{_ieconfdir}/dm
 
 %if !%{disable_bcc}
 %files pmda-bcc
@@ -3317,6 +3280,19 @@ cd
 %endif
 
 %changelog
+* Mon Apr 01 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-8
+- Fix pcp-atop dynamic memory initialization issue (BZ 1818710)
+- Fix rpm %post privilege escalation CVEs (BZs 1815249, 1815528)
+- Resolve an selinux policy issue with pmlogger (BZ 1792859)
+
+* Mon Feb 17 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-7
+- Fix hugepage metrics in pmdalinux (BZ 1730107)
+- Fix NUMA nodes instance domain in pmdalinux (BZ 1730492)
+- Several selinux policy fixes (BZs 1749870, 1756252, 1760750)
+- Fix pcp-atopsar sample count command line argument (BZ 1764748)
+- Fix pcp-atop sigsegv with certain process state changes (BZ 1765641)
+- Add pcp-zeroconf pmieconf rule to enable per-thread logging (BZ 1775373)
+
 * Wed Aug 28 2019 Nathan Scott <nathans@redhat.com> - 4.3.2-6
 - Improve libpcp corrupt archive handling in multi-archive mode (BZ 1673053)
 
