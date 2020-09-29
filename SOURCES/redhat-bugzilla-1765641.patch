@@ -1,7 +1,7 @@
-diff -Naurp pcp-4.3.2-orig/src/pcp/atop/atop.c pcp-4.3.2/src/pcp/atop/atop.c
---- pcp-4.3.2-orig/src/pcp/atop/atop.c	2019-03-14 08:01:57.000000000 +1100
-+++ pcp-4.3.2/src/pcp/atop/atop.c	2020-02-19 12:43:05.073078137 +1100
-@@ -632,14 +632,12 @@ engine(void)
+diff -Naurp pcp-4.3.2.wip/src/pcp/atop/atop.c pcp-4.3.2/src/pcp/atop/atop.c
+--- pcp-4.3.2.wip/src/pcp/atop/atop.c	2020-02-17 17:31:31.697197181 +1100
++++ pcp-4.3.2/src/pcp/atop/atop.c	2020-02-17 17:32:10.437750572 +1100
+@@ -631,14 +631,12 @@ engine(void)
  		*/
  		if (nprocexit > 0)
  		{
@@ -17,9 +17,9 @@ diff -Naurp pcp-4.3.2-orig/src/pcp/atop/atop.c pcp-4.3.2/src/pcp/atop/atop.c
  			nprocexit = acctphotoproc(curpexit, nprocexit);
  
  			/*
-diff -Naurp pcp-4.3.2-orig/src/pcp/atop/deviate.c pcp-4.3.2/src/pcp/atop/deviate.c
---- pcp-4.3.2-orig/src/pcp/atop/deviate.c	2019-03-08 08:26:34.000000000 +1100
-+++ pcp-4.3.2/src/pcp/atop/deviate.c	2020-02-19 12:43:05.076078101 +1100
+diff -Naurp pcp-4.3.2.wip/src/pcp/atop/deviate.c pcp-4.3.2/src/pcp/atop/deviate.c
+--- pcp-4.3.2.wip/src/pcp/atop/deviate.c	2019-03-08 08:26:34.000000000 +1100
++++ pcp-4.3.2/src/pcp/atop/deviate.c	2020-02-17 17:32:10.437750572 +1100
 @@ -84,7 +84,7 @@ deviattask(struct tstat    *curtpres, un
  	** create list for the sample deviations of all tasks
  	*/
@@ -41,9 +41,9 @@ diff -Naurp pcp-4.3.2-orig/src/pcp/atop/deviate.c pcp-4.3.2/src/pcp/atop/deviate
  						sizeof(struct tstat *));
  
  	ptrverify(devtstat->procall, "Malloc failed for %d processes\n",
-diff -Naurp pcp-4.3.2-orig/src/pcp/atop/photoproc.c pcp-4.3.2/src/pcp/atop/photoproc.c
---- pcp-4.3.2-orig/src/pcp/atop/photoproc.c	2019-01-24 10:23:34.000000000 +1100
-+++ pcp-4.3.2/src/pcp/atop/photoproc.c	2020-02-19 12:43:05.076078101 +1100
+diff -Naurp pcp-4.3.2.wip/src/pcp/atop/photoproc.c pcp-4.3.2/src/pcp/atop/photoproc.c
+--- pcp-4.3.2.wip/src/pcp/atop/photoproc.c	2019-01-24 10:23:34.000000000 +1100
++++ pcp-4.3.2/src/pcp/atop/photoproc.c	2020-02-17 17:32:10.438750561 +1100
 @@ -166,8 +166,10 @@ photoproc(struct tstat **tasks, unsigned
  		fprintf(stderr, "%s: done %lu processes\n", pmGetProgname(), count);
  
@@ -57,9 +57,9 @@ diff -Naurp pcp-4.3.2-orig/src/pcp/atop/photoproc.c pcp-4.3.2/src/pcp/atop/photo
  
  	return count;
  }
-diff -Naurp pcp-4.3.2-orig/src/pcp/atop/showlinux.c pcp-4.3.2/src/pcp/atop/showlinux.c
---- pcp-4.3.2-orig/src/pcp/atop/showlinux.c	2019-01-24 10:24:56.000000000 +1100
-+++ pcp-4.3.2/src/pcp/atop/showlinux.c	2020-02-19 12:43:05.077078090 +1100
+diff -Naurp pcp-4.3.2.wip/src/pcp/atop/showlinux.c pcp-4.3.2/src/pcp/atop/showlinux.c
+--- pcp-4.3.2.wip/src/pcp/atop/showlinux.c	2019-01-24 10:24:56.000000000 +1100
++++ pcp-4.3.2/src/pcp/atop/showlinux.c	2020-02-17 17:32:10.438750561 +1100
 @@ -654,19 +654,22 @@ totalcap(struct syscap *psc, struct ssta
  		struct tstat 	*curstat = *(proclist+i);
  		count_t		nett_wsz;

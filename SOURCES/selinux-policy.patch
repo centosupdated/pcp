@@ -1,6 +1,6 @@
 diff -Naurp pcp-4.3.2.orig/qa/917 pcp-4.3.2/qa/917
 --- pcp-4.3.2.orig/qa/917	2018-11-27 10:46:07.000000000 +1100
-+++ pcp-4.3.2/qa/917	2019-08-08 15:22:24.520841699 +1000
++++ pcp-4.3.2/qa/917	2020-04-01 15:30:14.402025885 +1100
 @@ -21,6 +21,7 @@ which seinfo >/dev/null 2>&1 || _notrun
  ( seinfo -t 2>&1 | grep 'Default policy search failed: No such file or directory' >/dev/null ) && _notrun "seinfo version bad: can't load default policy"
  [ -f "$policy_file" ] || _notrun "upstream policy package not installed"
@@ -259,7 +259,7 @@ diff -Naurp pcp-4.3.2.orig/qa/917 pcp-4.3.2/qa/917
  # real QA test starts here
 diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
 --- pcp-4.3.2.orig/qa/917.out.in	2019-04-26 09:57:42.000000000 +1000
-+++ pcp-4.3.2/qa/917.out.in	2019-08-08 15:22:24.520841699 +1000
++++ pcp-4.3.2/qa/917.out.in	2020-04-01 15:30:37.069633323 +1100
 @@ -3,6 +3,17 @@ full policy modules list on the system
  Checking that pcpupstream policy module has been properly installed
  pcpupstream
@@ -278,7 +278,7 @@ diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
  --- begin avrule block ---
  decl 1:
    allow [init_t] [pcp_log_t] : [dir] { read };
-@@ -14,32 +25,32 @@ decl 1:
+@@ -14,60 +25,65 @@ decl 1:
    allow [init_t] [system_cronjob_t] : [dbus] { send_msg };
    allow [pcp_pmcd_t] [user_home_t] : [file] { execute execute_no_trans };
    allow [pcp_pmcd_t] [debugfs_t] : [file] { append getattr ioctl open read write };
@@ -309,6 +309,7 @@ diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
    allow [pcp_pmcd_t] [sysfs_t] : [dir] { write };
    allow [pcp_pmcd_t] [modules_object_t] : [lnk_file] { read };
    allow [pcp_pmcd_t] [mdadm_exec_t] : [file] { execute execute_no_trans open read };
++  allow [pcp_pmcd_t] [ndc_exec_t] : [file] { execute };
    allow [pcp_pmcd_t] [proc_mdstat_t] : [file] { getattr open read };
 -  allow [pcp_pmcd_t] [numad_t] : [msgq] { unix_read };
 +! allow [pcp_pmcd_t] [numad_t] : [msgq] { unix_read };
@@ -322,11 +323,14 @@ diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
    allow [pcp_pmcd_t] [kernel_t] : [system] { module_request };
    allow [pcp_pmcd_t] [su_exec_t] : [file] { execute };
    allow [pcp_pmlogger_t] [kmsg_device_t] : [chr_file] { open write };
-@@ -48,26 +59,30 @@ decl 1:
+-  allow [pcp_pmlogger_t] self : [capability] { kill };
+-  allow [pcp_pmlogger_t] self : [capability] { sys_ptrace fowner fsetid };
++  allow [pcp_pmlogger_t] self : [capability] { kill sys_ptrace fowner fsetid };
    allow [pcp_pmlogger_t] [unconfined_t] : [process] { signal };
    allow [pcp_pmlogger_t] [unconfined_service_t] : [process] { signal };
    allow [pcp_pmlogger_t] [user_tmp_t] : [file] { setattr unlink };
 -  allow [pcp_pmie_t] [hostname_exec_t] : [file] { execute execute_no_trans getattr open read map };
++  allow [pcp_pmlogger_t] [setfiles_exec_t] : [file] { execute };
 +! allow [pcp_pmie_t] [hostname_exec_t] : [file] { execute execute_no_trans getattr open read map };
    allow [pcp_pmie_t] self : [capability] { kill dac_override sys_ptrace net_admin chown fowner };
    allow [pcp_pmie_t] [proc_net_t] : [file] { read };
@@ -362,7 +366,7 @@ diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
    allow [pcp_pmcd_t] [file_type] : [dir] { open read search getattr lock ioctl };
    allow [pcp_pmcd_t] [file_type] : [dir] { open search getattr };
    allow [pcp_pmcd_t] [file_type] : [file] { getattr ioctl lock open read };
-@@ -93,6 +108,7 @@ decl 1:
+@@ -93,6 +109,7 @@ decl 1:
    allow [pcp_domain] [userdomain] : [sem] { unix_read associate getattr read };
    allow [pcp_domain] [domain] : [unix_stream_socket] { connectto };
    allow [pcp_domain] [port_type] : [tcp_socket] { name_connect };
@@ -372,7 +376,7 @@ diff -Naurp pcp-4.3.2.orig/qa/917.out.in pcp-4.3.2/qa/917.out.in
    allow [pcp_pmcd_t] [etc_t] : [dir] { open read search getattr lock ioctl };
 diff -Naurp pcp-4.3.2.orig/src/pmdas/bcc/modules/pcpbcc.python pcp-4.3.2/src/pmdas/bcc/modules/pcpbcc.python
 --- pcp-4.3.2.orig/src/pmdas/bcc/modules/pcpbcc.python	2018-09-18 16:41:15.000000000 +1000
-+++ pcp-4.3.2/src/pmdas/bcc/modules/pcpbcc.python	2019-08-08 15:31:12.058022014 +1000
++++ pcp-4.3.2/src/pmdas/bcc/modules/pcpbcc.python	2020-04-01 15:30:14.403025868 +1100
 @@ -323,6 +323,11 @@ class PCPBCCBase(object):
              else:
                  return "0.5.0"
@@ -399,7 +403,7 @@ diff -Naurp pcp-4.3.2.orig/src/pmdas/bcc/modules/pcpbcc.python pcp-4.3.2/src/pmd
          """
 diff -Naurp pcp-4.3.2.orig/src/selinux/GNUlocaldefs pcp-4.3.2/src/selinux/GNUlocaldefs
 --- pcp-4.3.2.orig/src/selinux/GNUlocaldefs	2019-04-16 11:43:42.000000000 +1000
-+++ pcp-4.3.2/src/selinux/GNUlocaldefs	2019-08-08 15:30:17.502036498 +1000
++++ pcp-4.3.2/src/selinux/GNUlocaldefs	2020-04-01 15:30:14.403025868 +1100
 @@ -1,101 +1,68 @@
  ifeq "$(PCP_SELINUX_CONTAINER_RUNTIME)" "true"
 -PCP_CONTAINER_RUNTIME_T="type container_runtime_t\;"
@@ -558,7 +562,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/GNUlocaldefs pcp-4.3.2/src/selinux/GNUloc
 +endif
 diff -Naurp pcp-4.3.2.orig/src/selinux/GNUmakefile pcp-4.3.2/src/selinux/GNUmakefile
 --- pcp-4.3.2.orig/src/selinux/GNUmakefile	2019-03-07 08:26:45.000000000 +1100
-+++ pcp-4.3.2/src/selinux/GNUmakefile	2019-08-08 15:30:17.502036498 +1000
++++ pcp-4.3.2/src/selinux/GNUmakefile	2020-04-01 15:30:14.404025851 +1100
 @@ -33,51 +33,43 @@ build-me: $(IAM).te selinux-setup.sh
  
  $(IAM).te: $(IAM).te.in
@@ -650,8 +654,24 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/GNUmakefile pcp-4.3.2/src/selinux/GNUmake
  	make -f /usr/share/selinux/devel/Makefile
 diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/pcpupstream.te.in
 --- pcp-4.3.2.orig/src/selinux/pcpupstream.te.in	2019-04-26 09:34:21.000000000 +1000
-+++ pcp-4.3.2/src/selinux/pcpupstream.te.in	2019-08-08 15:30:17.504036461 +1000
-@@ -39,7 +39,7 @@ require {
++++ pcp-4.3.2/src/selinux/pcpupstream.te.in	2020-04-01 15:30:37.069633323 +1100
+@@ -9,6 +9,7 @@ require {
+ 	type tmp_t;
+ 	type init_t;
+ 	type default_t;
++	type gpmctl_t;
+ 	type pcp_pmlogger_t;
+ 	type pcp_pmlogger_exec_t;
+ 	type pcp_var_lib_t;
+@@ -33,13 +34,15 @@ require {
+         type sysctl_fs_t; #RHBZ1505888
+         type sysfs_t; #RHBZ1545245
+         type modules_object_t; # pcp.lio, pcp.bcc
++        type setfiles_exec_t;
+         type mdadm_exec_t;
++        type ndc_exec_t;
+         type proc_mdstat_t;
+         @PCP_NUMAD_CONTEXT@
          type glusterd_log_t;
          type sysctl_irq_t; #pmda.bcc
          type unconfined_t; #RHBZ1443632
@@ -660,7 +680,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
          type configfs_t; #pcp.lio
          type ldconfig_exec_t;
          type sysctl_net_t;
-@@ -49,19 +49,20 @@ require {
+@@ -49,19 +52,20 @@ require {
  	type kmsg_device_t;
          type proc_kcore_t;
          type su_exec_t;
@@ -677,13 +697,14 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  	class chr_file { open write };
  	class fifo_file { getattr read open unlink lock ioctl }; # qa/455
  	class process { signull signal execmem setrlimit ptrace }; #RHBZ1443632
- 	class sock_file write; #RHBZ1449671
+-	class sock_file write; #RHBZ1449671
 -	@PCP_SOCK_FILE_GETATTR@
 -	@PCP_CLASS_STATUS@
++	class sock_file { getattr write }; #RHBZ1449671, RHBZ1449671
  	class tcp_socket { name_bind name_connect };
  	class shm { unix_read associate getattr read };
  	class filesystem mount;
-@@ -98,49 +99,24 @@ allow init_t system_cronjob_t:dbus send_
+@@ -98,49 +102,24 @@ allow init_t system_cronjob_t:dbus send_
  
  
  #============= pcp_pmcd_t ==============
@@ -735,7 +756,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  #type=AVC msg=audit(YYY.11): avc:  denied  { sys_chroot kill sys_resource } for  pid=25873 comm="pmdalinux" capability=18  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability
  #type=AVC msg=audit(YYY.87): avc:  denied  { chown } for  pid=8999 comm="pmdasimple" capability=0  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability
  allow pcp_pmcd_t self:capability { sys_chroot kill sys_resource ipc_lock chown };
-@@ -149,10 +125,6 @@ allow pcp_pmcd_t self:capability { sys_c
+@@ -149,10 +128,6 @@ allow pcp_pmcd_t self:capability { sys_c
  #type=AVC msg=audit(YYY.12): avc:  denied  { read } for  pid=29112 comm="pmdalinux" dev="nsfs" ino=4026532454 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:nsfs_t:s0 tclass=file permissive=1
  @PCP_NSFS_RULE@
  
@@ -746,7 +767,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  #type=AVC msg=audit(YYY.13): avc:  denied  { name_bind } for  pid=7079 comm="pmdasimple" src=5650 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:unreserved_port_t:s0 tclass=tcp_socket permissive=0
  #type=AVC msg=audit(YYY.14): avc:  denied  { name_connect } for  pid=29238 comm="pmcd" dest=5650 scontex =system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:unreserved_port_t:s0 tclass=tcp_socket permissive=0
  @PCP_UNRESERVED_PORT_RULE@
-@@ -160,19 +132,9 @@ allow pcp_pmcd_t self:capability { sys_c
+@@ -160,19 +135,9 @@ allow pcp_pmcd_t self:capability { sys_c
  #type=AVC msg=audit(YYY.15): avc:  denied  { name_connect } for  pid=13816 comm="python3" dest=9090 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:websm_port_t:s0 tclass=tcp_socket permissive=0
  allow pcp_pmcd_t websm_port_t:tcp_socket name_connect; # pmda.prometheus
  
@@ -767,7 +788,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  
  #type=AVC msg=audit(YYY.23): avc:  denied  { getattr } for  pid=8656 comm="sh" path="/usr/bin/hostname" dev="dm-1" ino=1051243 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:hostname_exec_t:s0 tclass=file permissive=0
  #type=AVC msg=audit(YYY.24): avc:  denied  { execute } for  pid=8656 comm="sh" name="hostname" dev="dm-1" ino=1051243 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:hostname_exec_t:s0 tclass=file permissive=0
-@@ -187,84 +149,31 @@ allow pcp_pmcd_t hostname_exec_t:file {
+@@ -187,87 +152,39 @@ allow pcp_pmcd_t hostname_exec_t:file {
  #type=AVC msg=audit(YYY.29): avc:  denied  { search } for  pid=22090 comm="pmdaperfevent" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:tracefs_t:s0 tclass=dir permissive=0
  #type=AVC msg=audit(YYY.30): avc:  denied  { read } for  pid=22090 comm="pmdaperfevent" name="events" dev="tracefs" ino=176 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:tracefs_t:s0 tclass=dir permissive=0
  #type=AVC msg=audit(YYY.31): avc:  denied  { open } for  pid=22090 comm="pmdaperfevent" path="/sys/kernel/debug/tracing/events" dev="tracefs" ino=176 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:tracefs_t:s0 tclass=dir permissive=0
@@ -794,7 +815,9 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
 -
 -#type=AVC msg=audit(XXX.15): avc:  denied  { search } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:haproxy_var_lib_t:s0 tclass=dir permissive=0
 -# allow pcp_pmcd_t haproxy_var_lib_t:dir search;
--
++#type=AVC msg=audit(YYY.37): avc:  denied  { getattr } for  pid=YYYY comm="pmdaproc" path="/dev/gpmctl" dev="devtmpfs" ino=19750 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:gpmctl_t:s0 tclass=sock_file permissive=1
++allow pcp_pmcd_t gpmctl_t:sock_file getattr;
+ 
  #type=AVC msg=audit(XXX.16): avc:  denied  { write } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:haproxy_var_lib_t:s0 tclass=sock_file permissive=0
  allow pcp_pmcd_t haproxy_var_lib_t:sock_file write;
  
@@ -854,7 +877,12 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  #type=AVC msg=audit(XXX.26): avc:  denied  { execute execute_no_trans open read } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:mdadm_exec_t:s0 tclass=file permissive=0
  allow pcp_pmcd_t mdadm_exec_t:file { execute execute_no_trans open read };
  
-@@ -275,93 +184,29 @@ allow pcp_pmcd_t proc_mdstat_t:file { ge
++allow pcp_pmcd_t ndc_exec_t:file execute;
++
+ #type=AVC msg=audit(XXX.27): avc:  denied  { getattr open read } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:proc_mdstat_t:s0 tclass=file permissive=0
+ allow pcp_pmcd_t proc_mdstat_t:file { getattr open read };
+ 
+@@ -275,93 +192,29 @@ allow pcp_pmcd_t proc_mdstat_t:file { ge
  #type=AVC msg=audit(YYY.36): avc:  denied  { unix_read } for  pid=1423 comm="pmdalinux" key=-559038737  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:numad_t:s0 tclass=msgq permissive=0
  @PCP_NUMAD_RULE@
  
@@ -951,10 +979,13 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  # type=AVC msg=audit(YYY.83): avc: denied { execute } for pid=19060 comm="zimbraprobe" name="su" dev="dm-0" ino=26416761 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:su_exec_t:s0 tclass=file permissive=0
  #pmdazimbra
  allow pcp_pmcd_t su_exec_t:file { execute };
-@@ -373,14 +218,6 @@ allow pcp_pmlogger_t kmsg_device_t:chr_f
- #type=AVC msg=audit(XXX.45): avc:  denied  { kill } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:pcp_pmlogger_t:s0 tclass=capability permissive=0
- allow pcp_pmlogger_t self:capability kill;
+@@ -370,56 +223,21 @@ allow pcp_pmcd_t su_exec_t:file { execut
+ #type=AVC msg=audit(XXX.44): avc:  denied  { open write } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:kmsg_device_t:s0 tclass=chr_file permissive=0
+ allow pcp_pmlogger_t kmsg_device_t:chr_file { open write };
  
+-#type=AVC msg=audit(XXX.45): avc:  denied  { kill } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:pcp_pmlogger_t:s0 tclass=capability permissive=0
+-allow pcp_pmlogger_t self:capability kill;
+-
 -# @PCP_PMLOGGER_SYSTEM_STATUS_RULE@
 -
 -#type=AVC msg=audit(YYY.41): avc:  denied  { write } for  pid=18266 comm="logger" name="log" dev="devtmpfs" ino=1413 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:devlog_t:s0 tclass=sock_file
@@ -964,9 +995,12 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
 -# allow pcp_pmlogger_t devlog_t:lnk_file read;
 -
  # type=AVC msg=audit(YYY.43): avc:  denied  { sys_ptrace } for  pid=21962 comm="ps" capability=19  scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:system_r:pcp_pmlogger_t:s0 tclass=capability
- # src/pmlogger/pmnewlog.sh
- allow pcp_pmlogger_t self:capability { sys_ptrace fowner fsetid };
-@@ -389,38 +226,11 @@ allow pcp_pmlogger_t self:capability { s
+-# src/pmlogger/pmnewlog.sh
+-allow pcp_pmlogger_t self:capability { sys_ptrace fowner fsetid };
++#type=AVC msg=audit(XXX.45): avc:  denied  { kill } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:pcp_pmlogger_t:s0 tclass=capability permissive=0
++allow pcp_pmlogger_t self:capability { sys_ptrace fowner fsetid kill };
+ 
+ ## type=AVC msg=audit(YYY.44) : avc:  denied  { signal } for  pid=28414 comm=pmsignal scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process
  allow pcp_pmlogger_t unconfined_t:process signal;
  
  ## type=AVC msg=audit(YYY.85): avc: denied { signal } for pid=31205 comm="pmsignal" scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:system_r:unconfined_service_t:s0 tclass=process permissive=0
@@ -1002,11 +1036,12 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
 -#RHBZ1634205
 -#type=AVC msg=audit(YYY.49): avc:  denied  { search } for  pid=8613 comm="ps" name=".cache" dev="dm-0" ino=1277884 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:cache_home_t:s0 tclass=dir permissive=0
 -# allow pcp_pmlogger_t cache_home_t: dir search;
--
++#type=AVC msg=audit(XXX.72): avc:  denied  { execute } for  pid=9634 comm="pmlogger_daily" name="setfiles" dev="dm-0" ino=34500334 scontext=system_u:system_r:pcp_pmlogger_t:s0 tcontext=system_u:object_r:setfiles_exec_t:s0 tclass=file permissive=0
++allow pcp_pmlogger_t setfiles_exec_t:file execute;
+ 
  #============= pcp_pmie_t ==============
  #type=AVC msg=audit(XXX.49): avc:  denied  { execute execute_no_trans getattr open read } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:object_r:hostname_exec_t:s0 tclass=file permissive=0
- allow pcp_pmie_t hostname_exec_t:file { execute execute_no_trans getattr open read @PCP_HOSTNAME_EXEC_MAP@ };
-@@ -429,77 +239,27 @@ allow pcp_pmie_t hostname_exec_t:file {
+@@ -429,77 +247,27 @@ allow pcp_pmie_t hostname_exec_t:file {
  #type=AVC msg=audit(YYY.50): avc:  denied  { sys_ptrace } for  pid=30881 comm="ps" capability=19  scontext=system_u:system_r:pcp_pmie_t:s0 tcontext=system_u:system_r:pcp_pmie_t:s0 tclass=capability permissive=0
  allow pcp_pmie_t self:capability { chown fowner dac_override kill net_admin sys_ptrace };
  
@@ -1089,7 +1124,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  
  #type=AVC msg=audit(XXX.57): avc:  denied  { getattr read } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:configfs_t:s0 tclass=lnk_file permissive=0
  allow pcp_pmcd_t configfs_t:lnk_file { getattr read };
-@@ -507,23 +267,6 @@ allow pcp_pmcd_t configfs_t:lnk_file { g
+@@ -507,23 +275,6 @@ allow pcp_pmcd_t configfs_t:lnk_file { g
  #type=AVC msg=audit(XXX.58): avc:  denied  { execute execute_no_trans getattr open read } for  pid=YYYY comm="pmdaX" name="/" dev="tracefs" ino=1 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:ldconfig_exec_t:s0 tclass=file permissive=0
  allow pcp_pmcd_t ldconfig_exec_t:file { execute execute_no_trans getattr open read };
  
@@ -1113,7 +1148,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  #============= pcp_pmproxy_t ==============
  #type=AVC msg=audit(YYY.67) : avc: denied { net_admin } for pid=6669 comm=pmproxy capability=net_admin scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:system_r:pcp_pmproxy_t:s0 tclass=capability
  allow pcp_pmproxy_t self:capability { net_admin dac_override };
-@@ -533,9 +276,6 @@ allow pcp_pmproxy_t self:capability { ne
+@@ -533,9 +284,6 @@ allow pcp_pmproxy_t self:capability { ne
  #type=AVC msg=audit(YYY.70) : avc: denied { getattr } for pid=9669 comm=pmproxy path=/proc/sys/net/ipv6/conf/all/disable_ipv6 dev="proc" ino=9994 scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:object_r:sysctl_net_t:s0 tclass=file
  allow pcp_pmproxy_t sysctl_net_t:file { getattr open read };
  
@@ -1123,7 +1158,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  #type=AVC msg=audit(YYY.72): avc:  denied  { read } for  pid=28833 comm="pmproxy" name="unix" dev="proc" ino=4026532015 scontext=system_u:system_r:pcp_pmproxy_t:s0 tcontext=system_u:object_r:proc_net_t:s0 tclass=file
  #RHBZ1517656
  allow pcp_pmproxy_t proc_net_t:file read;
-@@ -545,14 +285,11 @@ allow pcp_pmproxy_t proc_net_t:file read
+@@ -545,14 +293,11 @@ allow pcp_pmproxy_t proc_net_t:file read
  #type=AVC msg=audit(YYY.73): avc:  denied  { name_bind } for  pid=13114 comm="pmlogger" src=4332 scontext=system_u:system_r:pcp_pmmgr_t:s0 tcontext=system_u:object_r:unreserved_port_t:s0 tclass=tcp_socket permissive=0
  @PCP_UNRESERVED_PORT_RULE_PMMGR@
  
@@ -1140,7 +1175,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  
  #============= pmda-smart ==============
  
-@@ -564,23 +301,25 @@ allow pcp_pmmgr_t ldconfig_exec_t:file {
+@@ -564,23 +309,25 @@ allow pcp_pmmgr_t ldconfig_exec_t:file {
  #type=AVC msg=audit(YYY.80): avc:  denied  { map } for  pid=8678 comm="smartctl" path="/usr/sbin/smartctl" dev="dm-1" ino=2249815 scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:object_r:fsadm_exec_t:s0 tclass=file permissive=1
  #type=AVC msg=audit(YYY.81): avc:  denied  { sys_rawio } for  pid=8678 comm="smartctl" capability=17  scontext=system_u:system_r:pcp_pmcd_t:s0 tcontext=system_u:system_r:pcp_pmcd_t:s0 tclass=capability permissive=1
  
@@ -1174,7 +1209,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
  @PCP_SELINUX_MACRO_RULE@
  files_read_all_files(pcp_pmcd_t)
  files_read_all_files(pcp_pmie_t)
-@@ -591,14 +330,17 @@ files_read_all_files(pcp_pmwebd_t)
+@@ -591,14 +338,17 @@ files_read_all_files(pcp_pmwebd_t)
  
  allow pcp_domain file_type:fifo_file read_fifo_file_perms;
  
@@ -1197,7 +1232,7 @@ diff -Naurp pcp-4.3.2.orig/src/selinux/pcpupstream.te.in pcp-4.3.2/src/selinux/p
 +@PCP_MMAP_ALL@
 diff -Naurp pcp-4.3.2.orig/src/selinux/README pcp-4.3.2/src/selinux/README
 --- pcp-4.3.2.orig/src/selinux/README	2019-04-09 10:48:01.000000000 +1000
-+++ pcp-4.3.2/src/selinux/README	2019-08-08 15:30:17.504036461 +1000
++++ pcp-4.3.2/src/selinux/README	2020-04-01 15:30:14.404025851 +1100
 @@ -55,6 +55,22 @@ rather than the singular form
  
  as reported by audit2allow -m.
