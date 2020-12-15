@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 4.3.2
-Release: 12%{?dist}
+Release: 13%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -27,6 +27,8 @@ Patch009: redhat-bugzilla-1764748.patch
 Patch010: redhat-bugzilla-1765641.patch
 Patch011: redhat-bugzilla-1775373.patch
 Patch012: redhat-bugzilla-1818710.patch
+Patch013: redhat-bugzilla-1857580.patch
+Patch014: redhat-bugzilla-1878754.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2120,6 +2122,8 @@ adjustments for an updated policy package.
 %patch010 -p1
 %patch011 -p1
 %patch012 -p1
+%patch013 -p1
+%patch014 -p1
 
 %build
 %if !%{disable_python2} && 0%{?default_python} != 3
@@ -3280,6 +3284,10 @@ cd
 %endif
 
 %changelog
+* Wed Nov 04 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-13
+- Fix pcp-atopsar memory allocation problem with some options (BZ 1857580)
+- Fix __pmGetArchiveEnd_ctx sigsegv with corrupt PCP archives (BZ 1878754)
+
 * Wed Jun 10 2020 Nathan Scott <nathans@redhat.com> - 4.3.2-12
 - Fix pcp-atop dynamic memory initialization issues (BZ 1818710)
 
