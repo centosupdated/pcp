@@ -1,12 +1,14 @@
 Name:    pcp
 Version: 5.2.5
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
 
 %global  bintray https://bintray.com/artifact/download
 Source0: %{bintray}/pcp/source/pcp-%{version}.src.tar.gz
+
+Patch000: redhat-bugzilla-1926756.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2244,6 +2246,7 @@ updated policy package.
 
 %prep
 %setup -q
+%patch000 -p1
 
 %build
 # fix up build version
@@ -3485,6 +3488,10 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %endif
 
 %changelog
+* Fri Feb 12 2021 Mark Goodwin <mgoodwin@redhat.com> - 5.2.5-3
+- specify pmns_name in sockets PMDA Install and Remove scripts
+- add selinux rules for pmcd to use netlink tcpdiag sockets (BZ 1926756)
+
 * Mon Feb 08 2021 Andreas Gerstmayr <agerstmayr@redhat.com> - 5.2.5-2
 - fixed typo in specfile (pcp-testsuite requires pcp-pmda-hacluster
   and pcp-pmda-sockets instead of pcp-pmdas-hacluster etc.)
