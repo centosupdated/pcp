@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.1.1
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -16,6 +16,8 @@ Patch004: redhat-bugzilla-1790452.patch
 Patch005: redhat-bugzilla-1846705.patch
 Patch006: redhat-bugzilla-1849511.patch
 Patch007: redhat-bugzilla-1790433.patch
+Patch008: redhat-bugzilla-1913782.patch
+Patch009: redhat-bugzilla-1875659.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2231,6 +2233,8 @@ updated policy package.
 %patch005 -p1
 %patch006 -p1
 %patch007 -p1
+%patch008 -p1
+%patch009 -p1
 
 %build
 # fix up build version
@@ -2929,20 +2933,16 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 # services and timers replacing the old cron scripts
 %{_unitdir}/pmlogger_check.service
 %{_unitdir}/pmlogger_check.timer
-%{_unitdir}/pmlogger_check.path
 %{_unitdir}/pmlogger_daily.service
 %{_unitdir}/pmlogger_daily.timer
 %{_unitdir}/pmlogger_daily-poll.service
 %{_unitdir}/pmlogger_daily-poll.timer
 %{_unitdir}/pmie_check.timer
-%{_unitdir}/pmie_check.path
 %{_unitdir}/pmie_check.service
 %{_unitdir}/pmie_check.timer
-%{_unitdir}/pmie_check.path
 %{_unitdir}/pmie_daily.service
 %{_unitdir}/pmie_daily.timer
 %{_unitdir}/pmfind.timer
-%{_unitdir}/pmfind.path
 %config(noreplace) %{_sysconfdir}/sysconfig/pmie_timers
 %config(noreplace) %{_sysconfdir}/sysconfig/pmlogger_timers
 %else
@@ -3408,6 +3408,10 @@ chown -R pcp:pcp %{_logsdir}/pmproxy 2>/dev/null
 %endif
 
 %changelog
+* Wed Jan 20 2021 Andreas Gerstmayr <agerstmayr@redhat.com> - 5.1.1-4
+- resolve boot ordering cycle, remove path service units (BZ 1875659)
+- fix pmlogger, some metrics got logged twice (BZ 1913782)
+
 * Tue Jun 23 2020 Mark Goodwin <mgoodwin@redhat.com> - 5.1.1-3
 - fix for missing runtime deps on perl Net::SNMP (BZ 1790433)
 - resolve covscan and other issues from upstream QA (BZ 1849511)
