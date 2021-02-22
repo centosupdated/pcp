@@ -1,0 +1,24 @@
+Revert upstream PCP commit e01ab96c813fa31e685ac864031d145f63162088
+
+diff -Naurp pcp-5.2.5.orig/src/pmie/pmie.service.in pcp-5.2.5/src/pmie/pmie.service.in
+--- pcp-5.2.5.orig/src/pmie/pmie.service.in	2021-02-03 09:58:14.000000000 +1100
++++ pcp-5.2.5/src/pmie/pmie.service.in	2021-02-19 10:52:20.786419561 +1100
+@@ -4,6 +4,7 @@ Documentation=man:pmie(1)
+ After=network-online.target pmcd.service
+ Before=pmie_check.timer pmie_daily.timer
+ BindsTo=pmie_check.timer pmie_daily.timer
++Wants=pmcd.service
+ 
+ [Service]
+ Type=notify
+diff -Naurp pcp-5.2.5.orig/src/pmlogger/pmlogger.service.in pcp-5.2.5/src/pmlogger/pmlogger.service.in
+--- pcp-5.2.5.orig/src/pmlogger/pmlogger.service.in	2021-02-03 09:58:14.000000000 +1100
++++ pcp-5.2.5/src/pmlogger/pmlogger.service.in	2021-02-19 10:52:36.111160100 +1100
+@@ -4,6 +4,7 @@ Documentation=man:pmlogger(1)
+ After=network-online.target pmcd.service
+ Before=pmlogger_check.timer pmlogger_daily.timer pmlogger_daily-poll.timer
+ BindsTo=pmlogger_check.timer pmlogger_daily.timer pmlogger_daily-poll.timer
++Wants=pmcd.service
+ 
+ [Service]
+ Type=notify
