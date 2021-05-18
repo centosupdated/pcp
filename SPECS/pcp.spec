@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.0
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -9,6 +9,9 @@ URL:     https://pcp.io
 Source0: %{artifactory}/pcp-source-release/pcp-%{version}.src.tar.gz
 
 Patch000: redhat-bugzilla-1950263.patch
+Patch001: redhat-bugzilla-1615742.patch
+Patch002: redhat-bugzilla-1615718.patch
+Patch003: redhat-bugzilla-1956608.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -44,12 +47,7 @@ Patch000: redhat-bugzilla-1950263.patch
 %endif
 %endif
 
-# libvarlink and pmdapodman
-%if 0%{?fedora} >= 28 || 0%{?rhel} > 7
 %global disable_podman 0
-%else
-%global disable_podman 1
-%endif
 
 # libchan, libhdr_histogram and pmdastatsd
 %if 0%{?fedora} >= 29 || 0%{?rhel} > 7
@@ -243,9 +241,6 @@ BuildRequires: python3-setuptools
 BuildRequires: ncurses-devel
 BuildRequires: readline-devel
 BuildRequires: cyrus-sasl-devel
-%if !%{disable_podman}
-BuildRequires: libvarlink-devel
-%endif
 %if !%{disable_statsd}
 # ragel unavailable on RHEL8
 %if 0%{?rhel} == 0
@@ -291,8 +286,6 @@ Requires: pcp-libs = %{version}-%{release}
 %if !%{disable_selinux}
 Requires: pcp-selinux = %{version}-%{release}
 %endif
-
-Requires: pcp-libs = %{version}-%{release}
 
 %global _confdir        %{_sysconfdir}/pcp
 %global _logsdir        %{_localstatedir}/log/pcp
@@ -893,12 +886,10 @@ License: GPLv2+
 Summary: Performance Co-Pilot (PCP) metrics for podman containers
 URL: https://pcp.io
 Requires: pcp = %{version}-%{release} pcp-libs = %{version}-%{release}
-Requires: libvarlink
-BuildRequires: libvarlink-devel
 
 %description pmda-podman
 This package contains the PCP Performance Metrics Domain Agent (PMDA) for
-collecting podman container and pod statistics through libvarlink.
+collecting podman container and pod statistics via the podman REST API.
 %endif
 
 %if !%{disable_statsd}
@@ -2250,6 +2241,9 @@ updated policy package.
 %prep
 %setup -q
 %patch000 -p1
+%patch001 -p1
+%patch002 -p1
+%patch003 -p1
 
 %build
 # fix up build version
@@ -3311,6 +3305,11 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Fri May 14 2021 Nathan Scott <nathans@redhat.com> - 5.3.0-4
+- Improve pmchart duplicate archive diagnostics (BZ 1615718)
+- Save pmchart users prefered archive locations (BZ 1615742)
+- Remove libvarlink dependency from podman PMDA (BZ 1956608)
+
 * Thu Apr 22 2021 Nathan Scott <nathans@redhat.com> - 5.3.0-3
 - Correct pcp-testsuite file permissions (BZ 1922040)
 
@@ -3319,6 +3318,7 @@ PCP_LOG_DIR=%{_logsdir}
 
 * Fri Apr 16 2021 Nathan Scott <nathans@redhat.com> - 5.3.0-1
 - Allow pcp-atop to filter processes on state (BZ 1807046)
+- Dynamically adjust the pmproxy open file limit (BZ 1954711)
 - Rebase to a more recent upstream version of PCP (BZ 1922040)
 - PCP scalability and memory footprint improvements (BZ 1942292)
 
