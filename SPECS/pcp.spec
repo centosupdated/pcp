@@ -1,12 +1,15 @@
 Name:    pcp
 Version: 5.3.1
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
 
 %global  artifactory https://performancecopilot.jfrog.io/artifactory
 Source0: %{artifactory}/pcp-source-release/pcp-%{version}.src.tar.gz
+
+Patch000: redhat-bugzilla-1947989.patch
+Patch001: redhat-bugzilla-1974266.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2213,6 +2216,8 @@ updated policy package.
 
 %prep
 %setup -q
+%patch000 -p1
+%patch001 -p1
 
 %build
 # fix up build version
@@ -3270,6 +3275,10 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Thu Jun 24 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-2
+- Fix pmproxy parallel TLS requests bug (BZ 1947989)
+- Backport pmrep archive creation fix (BZ 1974266)
+
 * Fri Jun 04 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-1
 - Improved diagnostics from pmie service scripts (BZ 1954576)
 - Drop option configuration file env var setting (BZ 1967174)
