@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.1
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -10,6 +10,8 @@ Source0: %{artifactory}/pcp-source-release/pcp-%{version}.src.tar.gz
 
 Patch000: redhat-bugzilla-1947989.patch
 Patch001: redhat-bugzilla-1974266.patch
+Patch002: redhat-bugzilla-1975069.patch
+Patch003: redhat-bugzilla-1879350.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2218,6 +2220,8 @@ updated policy package.
 %setup -q
 %patch000 -p1
 %patch001 -p1
+%patch002 -p1
+%patch003 -p1
 
 %build
 # fix up build version
@@ -2368,7 +2372,7 @@ basic_manifest | grep -E -e 'pmiostat|pmrep|dstat|pcp2csv' \
    -e 'pcp-atop|pcp-dmcache|pcp-dstat|pcp-free|pcp-htop' \
    -e 'pcp-ipcs|pcp-iostat|pcp-lvmcache|pcp-mpstat' \
    -e 'pcp-numastat|pcp-pidstat|pcp-shping|pcp-tapestat' \
-   -e 'pcp-uptime|pcp-verify' | \
+   -e 'pcp-uptime|pcp-verify|pcp-ss' | \
    cull 'selinux|pmlogconf|pmieconf|pmrepconf' >pcp-system-tools-files
 
 basic_manifest | keep 'sar2pcp' >pcp-import-sar2pcp-files
@@ -3275,6 +3279,10 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Fri Jul 09 2021 Mark Goodwin <mgoodwin@redhat.com> - 5.3.1-3
+- Improve pmproxy and libpcp_web scalability (BZ 1975069)
+- Provide a pcp-ss(1) tool in pcp-system-tools (BZ 1879350)
+
 * Thu Jun 24 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-2
 - Fix pmproxy parallel TLS requests bug (BZ 1947989)
 - Backport pmrep archive creation fix (BZ 1974266)
