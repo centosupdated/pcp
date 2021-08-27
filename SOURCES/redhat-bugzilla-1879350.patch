@@ -29,32 +29,6 @@ Date:   Thu Jun 24 12:42:54 2021 +1000
     
     Resolves: RHBZ#1879350
 
-diff --git a/build/rpm/pcp.spec.in b/build/rpm/pcp.spec.in
-index 7d55cc582..09a5040d5 100755
---- a/build/rpm/pcp.spec.in
-+++ b/build/rpm/pcp.spec.in
-@@ -2234,7 +2234,7 @@ basic_manifest | grep -E -e 'pmiostat|pmrep|dstat|pcp2csv' \
-    -e 'pcp-atop|pcp-dmcache|pcp-dstat|pcp-free|pcp-htop' \
-    -e 'pcp-ipcs|pcp-iostat|pcp-lvmcache|pcp-mpstat' \
-    -e 'pcp-numastat|pcp-pidstat|pcp-shping|pcp-tapestat' \
--   -e 'pcp-uptime|pcp-verify' | \
-+   -e 'pcp-uptime|pcp-verify|pcp-ss' | \
-    cull 'selinux|pmlogconf|pmieconf|pmrepconf' >pcp-system-tools-files
- basic_manifest | keep 'sar2pcp' >pcp-import-sar2pcp-files
- basic_manifest | keep 'iostat2pcp' >pcp-import-iostat2pcp-files
-diff --git a/build/rpm/redhat.spec b/build/rpm/redhat.spec
-index a437b15c8..f85a6d53a 100644
---- a/build/rpm/redhat.spec
-+++ b/build/rpm/redhat.spec
-@@ -2375,7 +2375,7 @@ basic_manifest | grep -E -e 'pmiostat|pmrep|dstat|pcp2csv' \
-    -e 'pcp-atop|pcp-dmcache|pcp-dstat|pcp-free|pcp-htop' \
-    -e 'pcp-ipcs|pcp-iostat|pcp-lvmcache|pcp-mpstat' \
-    -e 'pcp-numastat|pcp-pidstat|pcp-shping|pcp-tapestat' \
--   -e 'pcp-uptime|pcp-verify' | \
-+   -e 'pcp-uptime|pcp-verify|pcp-ss' | \
-    cull 'selinux|pmlogconf|pmieconf|pmrepconf' >pcp-system-tools-files
- 
- basic_manifest | keep 'sar2pcp' >pcp-import-sar2pcp-files
 diff --git a/qa/1633 b/qa/1633
 new file mode 100755
 index 000000000..8ce2fc3ba

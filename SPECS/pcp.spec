@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.1
-Release: 3%{?dist}
+Release: 4%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -12,6 +12,7 @@ Patch000: redhat-bugzilla-1947989.patch
 Patch001: redhat-bugzilla-1974266.patch
 Patch002: redhat-bugzilla-1975069.patch
 Patch003: redhat-bugzilla-1879350.patch
+Patch004: redhat-bugzilla-1962019.patch
 
 %if 0%{?fedora} >= 26 || 0%{?rhel} > 7
 %global __python2 python2
@@ -2222,6 +2223,7 @@ updated policy package.
 %patch001 -p1
 %patch002 -p1
 %patch003 -p1
+%patch004 -p1
 
 %build
 # fix up build version
@@ -3279,6 +3281,9 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Fri Aug 27 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-4
+- Fix pmdapodman initialization and selinux policy (BZ 1962019)
+
 * Fri Jul 09 2021 Mark Goodwin <mgoodwin@redhat.com> - 5.3.1-3
 - Improve pmproxy and libpcp_web scalability (BZ 1975069)
 - Provide a pcp-ss(1) tool in pcp-system-tools (BZ 1879350)
