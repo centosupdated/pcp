@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.1
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -3281,7 +3281,7 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
-* Fri Aug 27 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-4
+* Sat Aug 28 2021 Nathan Scott <nathans@redhat.com> - 5.3.1-5
 - Fix pmdapodman initialization and selinux policy (BZ 1962019)
 
 * Fri Jul 09 2021 Mark Goodwin <mgoodwin@redhat.com> - 5.3.1-3
