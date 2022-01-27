@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.5
-Release: 6%{?dist}
+Release: 7%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -3371,11 +3371,14 @@ PCP_LOG_DIR=%{_logsdir}
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Fri Jan 21 2022 Nathan Scott <nathans@redhat.com> - 5.3.5-7
+- Further improvements to the farm systemd services (BZ 2027753)
+
 * Thu Dec 16 2021 Andreas Gerstmayr <agerstmayr@redhat.com> - 5.3.5-6
 - pmdabcc: update qa/1118 testcase to match new output (BZ 2003956)
 
 * Thu Dec 16 2021 Nathan Scott <nathans@redhat.com> - 5.3.5-5
-- Futher improvements to the farm systemd services (BZ 2027753)
+- Further improvements to the farm systemd services (BZ 2027753)
 
 * Wed Dec 15 2021 Nathan Scott <nathans@redhat.com> - 5.3.5-4
 - pmdabcc: resolve compilation issues of some bcc PMDA modules on
