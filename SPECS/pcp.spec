@@ -1,6 +1,6 @@
 Name:    pcp
 Version: 5.3.7
-Release: 15%{?dist}
+Release: 16%{?dist}
 Summary: System-level performance monitoring and performance management
 License: GPLv2+ and LGPLv2+ and CC-BY
 URL:     https://pcp.io
@@ -17,7 +17,8 @@ Patch6:  redhat-bugzilla-2111742-selinux-policy.patch
 Patch7:  redhat-bugzilla-2093751-sudoers-docs.patch
 Patch8:  redhat-bugzilla-2101574-farm-config.patch
 Patch9:  redhat-bugzilla-2135314-pmfind-fix.patch
-Patch10: redhat-build-jsonsl.patch
+Patch10: redhat-bugzilla-2139012-pmdasnmp-config.patch
+Patch11: redhat-build-jsonsl.patch
 
 # The additional linker flags break out-of-tree PMDAs.
 # https://bugzilla.redhat.com/show_bug.cgi?id=2043092
@@ -2297,6 +2298,7 @@ updated policy package.
 %patch8 -p1
 %patch9 -p1
 %patch10 -p1
+%patch11 -p1
 
 %build
 # the buildsubdir macro gets defined in %setup and is apparently only available in the next step (i.e. the %build step)
@@ -3368,6 +3370,9 @@ fi
 %files zeroconf -f pcp-zeroconf-files.rpm
 
 %changelog
+* Thu Nov 17 2022 Nathan Scott <nathans@redhat.com> - 5.3.7-16
+- Ensure SNMP metrics config symlink installed (BZ 2139012)
+
 * Thu Oct 27 2022 Nathan Scott <nathans@redhat.com> - 5.3.7-15
 - Backport independent selinux policy rework (BZ 2111742)
 - Fix invalid memory access in pmfind utility (BZ 2135314)
